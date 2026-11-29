@@ -116,6 +116,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.POST("/agent/pay/:billId", agentH.Pay)
 		protected.POST("/agent/otp/:jobId", agentH.SubmitOTP)
 		protected.GET("/agent/credentials", agentH.GetCredentials)
+		protected.GET("/agent/jobs", agentH.ListJobs)
 	}
 
 	return r

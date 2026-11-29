@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"cloud.google.com/go/firestore"
 	"github.com/dimitris-taskou/cost-calculator/internal/agent"
@@ -134,16 +135,16 @@ func (h *AgentHandler) Pay(c *gin.Context) {
 	otpJobs[jobID] = otpCh
 	otpMu.Unlock()
 
+	finalAmount := bill.Amount
+	if req.Amount > 0 {
+		finalAmount = req.Amount
+	}
+
 	cfg := agent.JobConfig{
 		JobID:        jobID,
 		APIKey:       h.anthropicKey,
 		ProviderName: providerName,
-		Amount: func() float64 {
-			if req.Amount > 0 {
-				return req.Amount
-			}
-			return bill.Amount
-		}(),
+		Amount:       finalAmount,
 		PaymentCode:  bill.PaymentCode,
 		PaymentURL:   paymentURL,
 		CredLabel:    credLabel,
@@ -155,6 +156,19 @@ func (h *AgentHandler) Pay(c *gin.Context) {
 		CardHolder:   cardHolder,
 		OTPCh:        otpCh,
 	}
+
+	now := time.Now()
+	jobRef := h.fs.Collection("agentJobs").Doc(jobID)
+	_, _ = jobRef.Set(ctx, map[string]any{
+		"user_id":       userID,
+		"bill_id":       billID,
+		"provider_name": providerName,
+		"amount":        finalAmount,
+		"status":        "running",
+		"events":        []any{},
+		"created_at":    now,
+		"updated_at":    now,
+	})
 
 	// Set SSE headers
 	c.Header("Content-Type", "text/event-stream")
@@ -174,13 +188,108 @@ func (h *AgentHandler) Pay(c *gin.Context) {
 		agent.RunLoop(c.Request.Context(), cfg, out)
 	}()
 
+	var collectedEvents []map[string]any
+	finalStatus := "error"
+
 	for ev := range out {
 		b, _ := json.Marshal(ev)
 		fmt.Fprintf(c.Writer, "data: %s\n\n", b)
 		c.Writer.Flush()
+
+		if ev.Message != "" || ev.Type == "success" || ev.Type == "error" {
+			collectedEvents = append(collectedEvents, map[string]any{
+				"type":    ev.Type,
+				"message": ev.Message,
+				"ref":     ev.Ref,
+				"ts":      time.Now(),
+			})
+		}
+		if ev.Type == "success" {
+			finalStatus = "success"
+		}
 	}
+
+	_, _ = jobRef.Update(context.Background(), []firestore.Update{
+		{Path: "status", Value: finalStatus},
+		{Path: "events", Value: collectedEvents},
+		{Path: "updated_at", Value: time.Now()},
+	})
+
 	fmt.Fprintf(c.Writer, "data: {\"type\":\"done\"}\n\n")
 	c.Writer.Flush()
+}
+
+// ListJobs returns the authenticated user's past agent job records.
+func (h *AgentHandler) ListJobs(c *gin.Context) {
+	userID := c.MustGet("user_id").(string)
+	ctx := c.Request.Context()
+
+	iter := h.fs.Collection("agentJobs").
+		Where("user_id", "==", userID).
+		OrderBy("created_at", firestore.Desc).
+		Limit(50).
+		Documents(ctx)
+	defer iter.Stop()
+
+	type jobRow struct {
+		ID           string         `json:"id"`
+		BillID       string         `json:"bill_id"`
+		ProviderName string         `json:"provider_name"`
+		Amount       float64        `json:"amount"`
+		Status       string         `json:"status"`
+		CreatedAt    time.Time      `json:"created_at"`
+		Events       []map[string]any `json:"events"`
+	}
+
+	var rows []jobRow
+	for {
+		doc, err := iter.Next()
+		if err != nil {
+			break
+		}
+		d := doc.Data()
+		row := jobRow{
+			ID:           doc.Ref.ID,
+			BillID:       strVal(d["bill_id"]),
+			ProviderName: strVal(d["provider_name"]),
+			Amount:       floatVal(d["amount"]),
+			Status:       strVal(d["status"]),
+			CreatedAt:    timeVal(d["created_at"]),
+		}
+		if evs, ok := d["events"].([]any); ok {
+			for _, e := range evs {
+				if m, ok := e.(map[string]any); ok {
+					row.Events = append(row.Events, m)
+				}
+			}
+		}
+		rows = append(rows, row)
+	}
+	if rows == nil {
+		rows = []jobRow{}
+	}
+	c.JSON(http.StatusOK, rows)
+}
+
+func strVal(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
+}
+
+func floatVal(v any) float64 {
+	if f, ok := v.(float64); ok {
+		return f
+	}
+	return 0
+}
+
+func timeVal(v any) time.Time {
+	if t, ok := v.(time.Time); ok {
+		return t
+	}
+	return time.Time{}
 }
 
 // SubmitOTP forwards an OTP to the waiting agent job.
