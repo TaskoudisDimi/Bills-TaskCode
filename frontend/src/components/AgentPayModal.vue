@@ -234,15 +234,24 @@
             </template>
 
             <template v-else-if="phase === 'error'">
-              <div class="text-center py-4">
-                <div class="w-16 h-16 rounded-full bg-red-500/15 border border-red-500/30 flex items-center justify-center mx-auto mb-4">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-8 h-8 text-red-400">
+              <!-- Event log (what the agent did before failing) -->
+              <div v-if="eventLog.length > 0" class="space-y-1.5 max-h-40 overflow-y-auto pr-1 mb-3 pb-3 border-b border-white/[0.06]">
+                <p class="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Τι έκανε ο agent</p>
+                <div v-for="(event, i) in eventLog" :key="i" class="flex items-start gap-2 text-xs">
+                  <span class="shrink-0">{{ eventIcon(event.type) }}</span>
+                  <span :class="eventColor(event.type)" class="leading-snug">{{ event.message }}</span>
+                </div>
+              </div>
+
+              <div class="text-center py-2">
+                <div class="w-14 h-14 rounded-full bg-red-500/15 border border-red-500/30 flex items-center justify-center mx-auto mb-3">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-7 h-7 text-red-400">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
                   </svg>
                 </div>
-                <p class="text-lg font-bold text-white mb-1">Αποτυχία</p>
-                <p class="text-sm text-gray-400">{{ errorMessage }}</p>
-                <div class="flex gap-2 justify-center mt-5">
+                <p class="text-base font-bold text-white mb-1">Αποτυχία</p>
+                <p class="text-xs text-gray-400 max-w-xs mx-auto">{{ errorMessage }}</p>
+                <div class="flex gap-2 justify-center mt-4">
                   <button @click="resetToSetup" class="px-5 py-2.5 rounded-xl border border-white/[0.1] text-gray-300 font-semibold text-sm hover:bg-white/[0.05] transition-colors">
                     Ξαναπροσπάθησε
                   </button>
@@ -405,18 +414,30 @@ async function startPayment() {
   const baseURL = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
   const url = `${baseURL}/api/agent/pay/${activeBill.value.id}`
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(body),
-  })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+    })
+  } catch (e: unknown) {
+    phase.value = 'error'
+    errorMessage.value = `Network error: ${e instanceof Error ? e.message : String(e)}`
+    return
+  }
 
   if (!response.ok || !response.body) {
     phase.value = 'error'
-    errorMessage.value = 'Αδύνατη η σύνδεση με τον agent.'
+    try {
+      const errBody = await response.json()
+      errorMessage.value = errBody?.error || `HTTP ${response.status}: ${response.statusText}`
+    } catch {
+      errorMessage.value = `Αδύνατη η σύνδεση με τον agent (HTTP ${response.status}).`
+    }
     return
   }
 
