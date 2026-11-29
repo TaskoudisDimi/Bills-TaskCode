@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	geminiModel   = "gemini-2.0-flash"
+	geminiModel   = "gemini-3.8-flash"
 	maxIterations = 50
 	viewportW     = 1280
 	viewportH     = 800
@@ -465,7 +465,7 @@ type geminiContent struct {
 }
 
 // fallbackModels lists Gemini models to try in order when the primary is unavailable.
-var fallbackModels = []string{geminiModel, "gemini-2.0-flash-exp", "gemini-1.5-flash", "gemini-1.5-pro"}
+var fallbackModels = []string{geminiModel}
 
 func callGemini(apiKey, system string, contents []geminiContent) (string, error) {
 	body := map[string]any{
@@ -486,9 +486,10 @@ func callGemini(apiKey, system string, contents []geminiContent) (string, error)
 
 	var lastErr error
 	for _, model := range fallbackModels {
-		for attempt := 0; attempt < 2; attempt++ {
+		for attempt := 0; attempt < 5; attempt++ {
 			if attempt > 0 {
-				time.Sleep(3 * time.Second)
+				wait := time.Duration(attempt*5) * time.Second
+				time.Sleep(wait)
 			}
 			result, err := doGeminiCall(apiKey, model, jsonBody)
 			if err == nil {
