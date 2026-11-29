@@ -1,4 +1,4 @@
-// Package agent implements the AI payment automation using chromedp + Claude Computer Use.
+// Package agent implements the AI payment automation using chromedp + Gemini Vision.
 package agent
 
 import (
@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 )
 
 const (
-	claudeModel   = "claude-opus-4-5"
+	geminiModel   = "gemini-2.0-flash"
 	maxIterations = 50
 	viewportW     = 1280
 	viewportH     = 800
@@ -34,24 +35,24 @@ type Event struct {
 
 // JobConfig holds everything the agent needs for a payment.
 type JobConfig struct {
-	JobID        string
-	APIKey       string
-	ProviderName string
-	Amount       float64
-	PaymentCode  string
-	PaymentURL   string
-	StartURL     string
-	CredLabel    string
-	CredUser     string
-	CredPass     string
-	CardNumber   string
-	CardExpiry   string
-	CardCVV      string
-	CardHolder   string
-	OTPCh        chan string
+	JobID         string
+	APIKey        string // Gemini API key
+	ProviderName  string
+	Amount        float64
+	PaymentCode   string
+	PaymentURL    string
+	StartURL      string
+	CredLabel     string
+	CredUser      string
+	CredPass      string
+	CardNumber    string
+	CardExpiry    string
+	CardCVV       string
+	CardHolder    string
+	OTPCh         chan string
 }
 
-// RunLoop runs the browser automation + Claude Computer Use loop.
+// RunLoop runs the browser automation + Gemini Vision loop.
 func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 	emit := func(t, msg string) {
 		select {
@@ -69,7 +70,6 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		chromedp.Flag("disable-gpu", true),
 		chromedp.WindowSize(viewportW, viewportH),
 	)
-	// Use system Chromium if CHROME_BIN is set (Docker/Cloud Run)
 	if chromeBin := os.Getenv("CHROME_BIN"); chromeBin != "" {
 		opts = append(opts, chromedp.ExecPath(chromeBin))
 	}
@@ -93,18 +93,20 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 	time.Sleep(2 * time.Second)
 
 	systemPrompt := buildSystemPrompt(cfg)
-	messages := []claudeMessage{}
 
 	ss, err := takeScreenshot(chromeCtx)
 	if err != nil {
 		emit("error", "Screenshot απέτυχε: "+err.Error())
 		return
 	}
-	messages = append(messages, claudeMessage{
+
+	// Gemini conversation: list of {role, parts}
+	var history []geminiContent
+	history = append(history, geminiContent{
 		Role: "user",
-		Content: []claudeContent{
-			{Type: "text", Text: "Ξεκίνα την πληρωμή. Τρέχουσα σελίδα:"},
-			imageContent(ss),
+		Parts: []geminiPart{
+			{Text: "Ξεκίνα την πληρωμή. Τρέχουσα σελίδα:"},
+			{InlineData: &geminiInlineData{MimeType: "image/png", Data: ss}},
 		},
 	})
 
@@ -116,54 +118,23 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		default:
 		}
 
-		resp, err := callClaude(cfg.APIKey, systemPrompt, messages)
+		respText, err := callGemini(cfg.APIKey, systemPrompt, history)
 		if err != nil {
-			emit("error", "Claude API: "+err.Error())
+			emit("error", "Gemini API: "+err.Error())
 			return
 		}
 
-		pauseType := ""  // "otp" or "user_input"
-		pausePrompt := ""
-		for _, blk := range resp.Content {
-			if blk.Type == "text" && blk.Text != "" {
-				emit("agent_message", blk.Text)
-				if strings.Contains(blk.Text, "OTP_REQUIRED") {
-					pauseType = "otp"
-					pausePrompt = "Εισάγετε τον OTP που λάβατε στο κινητό"
-				}
-				if idx := strings.Index(blk.Text, "USER_INPUT_REQUIRED:"); idx >= 0 {
-					pauseType = "user_input"
-					rest := strings.SplitN(blk.Text[idx:], "USER_INPUT_REQUIRED:", 2)[1]
-					pausePrompt = strings.TrimSpace(strings.SplitN(rest, "\n", 2)[0])
-				}
-				if strings.Contains(blk.Text, "PAYMENT_COMPLETE") {
-					ref := strings.TrimSpace(strings.SplitN(blk.Text, "PAYMENT_COMPLETE", 2)[1])
-					out <- Event{Type: "success", JobID: cfg.JobID, Message: "Η πληρωμή ολοκληρώθηκε! ✓", Ref: ref}
-					return
-				}
-				if strings.Contains(blk.Text, "CAPTCHA_BLOCKED") {
-					emit("error", "CAPTCHA εντοπίστηκε — αδύνατη η αυτόματη πληρωμή.")
-					return
-				}
-				if strings.Contains(blk.Text, "AMOUNT_MISMATCH") {
-					emit("error", blk.Text)
-					return
-				}
-				if idx := strings.Index(blk.Text, "CARD_DECLINED:"); idx >= 0 {
-					reason := strings.TrimSpace(strings.SplitN(blk.Text[idx:], "CARD_DECLINED:", 2)[1])
-					reason = strings.SplitN(reason, "\n", 2)[0]
-					emit("error", "Η κάρτα απορρίφθηκε: "+reason)
-					return
-				}
-			}
-		}
+		emit("agent_message", cleanTextForDisplay(respText))
 
-		if pauseType != "" {
-			evtType := "otp_required"
-			if pauseType == "user_input" {
-				evtType = "user_input_required"
-			}
-			out <- Event{Type: evtType, JobID: cfg.JobID, Message: pausePrompt}
+		// Append model response to history
+		history = append(history, geminiContent{
+			Role:  "model",
+			Parts: []geminiPart{{Text: respText}},
+		})
+
+		// Check terminal states
+		if strings.Contains(respText, "OTP_REQUIRED") {
+			out <- Event{Type: "otp_required", JobID: cfg.JobID, Message: "Εισάγετε τον OTP που λάβατε στο κινητό"}
 			select {
 			case answer := <-cfg.OTPCh:
 				emit("otp_received", "Απάντηση λήφθηκε, συνεχίζω...")
@@ -182,36 +153,68 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 			}
 		}
 
-		toolUses := []claudeContentBlock{}
-		for _, blk := range resp.Content {
-			if blk.Type == "tool_use" {
-				toolUses = append(toolUses, blk)
+		if idx := strings.Index(respText, "USER_INPUT_REQUIRED:"); idx >= 0 {
+			rest := strings.SplitN(respText[idx:], "USER_INPUT_REQUIRED:", 2)[1]
+			prompt := strings.TrimSpace(strings.SplitN(rest, "\n", 2)[0])
+			out <- Event{Type: "user_input_required", JobID: cfg.JobID, Message: prompt}
+			select {
+			case answer := <-cfg.OTPCh:
+				emit("otp_received", "Απάντηση λήφθηκε, συνεχίζω...")
+				history = append(history, geminiContent{
+					Role:  "user",
+					Parts: []geminiPart{{Text: "Χρήστης απάντησε: " + answer}},
+				})
+				continue
+			case <-time.After(3 * time.Minute):
+				emit("error", "Timeout.")
+				return
+			case <-ctx.Done():
+				return
 			}
 		}
 
-		if len(toolUses) == 0 {
-			if resp.StopReason == "end_turn" {
-				emit("info", "Agent ολοκλήρωσε χωρίς επιβεβαίωση.")
-			}
+		if strings.Contains(respText, "PAYMENT_COMPLETE") {
+			ref := strings.TrimSpace(strings.SplitN(respText, "PAYMENT_COMPLETE", 2)[1])
+			ref = strings.SplitN(ref, "\n", 2)[0]
+			out <- Event{Type: "success", JobID: cfg.JobID, Message: "Η πληρωμή ολοκληρώθηκε! ✓", Ref: strings.TrimSpace(ref)}
+			return
+		}
+		if strings.Contains(respText, "CAPTCHA_BLOCKED") {
+			emit("error", "CAPTCHA εντοπίστηκε — αδύνατη η αυτόματη πληρωμή.")
+			return
+		}
+		if strings.Contains(respText, "AMOUNT_MISMATCH") {
+			emit("error", respText)
+			return
+		}
+		if idx := strings.Index(respText, "CARD_DECLINED:"); idx >= 0 {
+			reason := strings.TrimSpace(strings.SplitN(respText[idx:], "CARD_DECLINED:", 2)[1])
+			reason = strings.SplitN(reason, "\n", 2)[0]
+			emit("error", "Η κάρτα απορρίφθηκε: "+reason)
+			return
+		}
+
+		// Extract and execute action
+		action := extractAction(respText)
+		if action == nil {
+			emit("info", "Δεν βρέθηκε ενέργεια — τερματισμός.")
 			break
 		}
 
-		messages = append(messages, claudeMessage{Role: "assistant", Content: contentFromBlocks(resp.Content)})
-
-		toolResults := []claudeContent{}
-		for _, tu := range toolUses {
-			emit("action", describeAction(tu.Input))
-			ss, err := executeAction(chromeCtx, tu.Input)
-			if err != nil {
-				emit("info", "Action error: "+err.Error())
-			}
-			toolResults = append(toolResults, claudeContent{
-				Type:      "tool_result",
-				ToolUseID: tu.ID,
-				Content:   []claudeContent{imageContent(ss)},
-			})
+		emit("action", describeAction(action))
+		ss, err = executeAction(chromeCtx, action)
+		if err != nil {
+			emit("info", "Action error: "+err.Error())
 		}
-		messages = append(messages, claudeMessage{Role: "user", Content: toolResults})
+
+		// Add result to history
+		history = append(history, geminiContent{
+			Role: "user",
+			Parts: []geminiPart{
+				{Text: fmt.Sprintf("Εκτέλεσα: %s. Νέα σελίδα:", describeAction(action))},
+				{InlineData: &geminiInlineData{MimeType: "image/png", Data: ss}},
+			},
+		})
 	}
 
 	emit("error", "Agent έφτασε τον μέγιστο αριθμό ενεργειών χωρίς επιβεβαίωση.")
@@ -268,15 +271,13 @@ func buildSystemPrompt(cfg JobConfig) string {
 %s
 Στοιχεία κάρτας:
 %s
-ΟΔΗΓΙΕΣ:
+ΟΔΗΓΙΕΣ ΠΛΗΡΩΜΗΣ:
 1. Πλοήγησε στη σελίδα πληρωμής του παρόχου.
 2. Συνδέσου αν χρειάζεται με τους παρεχόμενους κωδικούς.
 3. Βρες την ενότητα πληρωμής λογαριασμού. Ψάξε για το ποσό %.2f€ ή τον κωδικό RF.
 4. Αν χρειαστεί OTP via SMS για login ή πληρωμή, πες ακριβώς: "OTP_REQUIRED" και περίμενε.
 5. Αν χρειάζεσαι οποιαδήποτε άλλη πληροφορία από τον χρήστη (π.χ. αριθμός κινητού, PIN, κωδικός), πες:
    "USER_INPUT_REQUIRED: [ερώτηση προς τον χρήστη]"
-   π.χ. "USER_INPUT_REQUIRED: Ποιος είναι ο αριθμός κινητού σας (10 ψηφία);"
-   Μετά περίμενε — ο χρήστης θα απαντήσει και θα λάβεις την απάντηση στο επόμενο μήνυμα.
 6. Εισάγαγε τα στοιχεία κάρτας όταν ζητηθούν.
 7. Ολοκλήρωσε. Μόλις τελειώσει, πες: "PAYMENT_COMPLETE" και τον αριθμό επιβεβαίωσης.
 
@@ -285,10 +286,59 @@ func buildSystemPrompt(cfg JobConfig) string {
 - ΜΗΝ αποδεχτείς επιπλέον χρεώσεις
 - Αν δεις CAPTCHA αδύνατο να λύσεις, πες: "CAPTCHA_BLOCKED"
 - Αν ποσό ΔΕΝ ταιριάζει, πες: "AMOUNT_MISMATCH: [ποσό που εμφανίζεται]"
-- Αν η κάρτα απορριφθεί λόγω ανεπαρκούς υπολοίπου ή οποιουδήποτε άλλου λόγου, πες: "CARD_DECLINED: [λόγος]"
-- Αν η κάρτα δεν είναι αποδεκτή (3D Secure, unsupported), πες: "CARD_DECLINED: [λόγος]"`,
+- Αν η κάρτα απορριφθεί, πες: "CARD_DECLINED: [λόγος]"
+
+ΟΔΗΓΙΕΣ ΕΝΕΡΓΕΙΩΝ BROWSER:
+Για να αλληλεπιδράσεις με τον browser, γράψε ΑΚΡΙΒΩΣ ένα JSON block στην απάντησή σου:
+- Click: {"action":"left_click","coordinate":[x,y]}
+- Πληκτρολόγηση: {"action":"type","text":"κείμενο"}
+- Enter/Tab/Escape: {"action":"key","key":"Return"}
+- Scroll: {"action":"scroll","coordinate":[x,y],"direction":"down"}
+Μετά από κάθε ενέργεια θα λάβεις νέο screenshot. Γράψε ΕΝΑ action per απάντηση.
+Χρησιμοποίησε τις ακριβείς συντεταγμένες που βλέπεις στην εικόνα (1280x800 pixels).`,
 		cfg.ProviderName, cfg.Amount, rfPart, credPart, cardPart,
 		cfg.Amount, cfg.Amount, cfg.Amount)
+}
+
+var jsonActionRe = regexp.MustCompile(`\{[^{}]*"action"\s*:[^{}]*\}`)
+
+// extractAction parses the first JSON action block from the model's text response.
+func extractAction(text string) map[string]any {
+	// Try code-fenced block first
+	for _, marker := range []string{"```json", "```"} {
+		if idx := strings.Index(text, marker); idx >= 0 {
+			rest := text[idx+len(marker):]
+			if end := strings.Index(rest, "```"); end >= 0 {
+				candidate := strings.TrimSpace(rest[:end])
+				var m map[string]any
+				if json.Unmarshal([]byte(candidate), &m) == nil {
+					if _, ok := m["action"]; ok {
+						return m
+					}
+				}
+			}
+		}
+	}
+	// Fall back to inline JSON regex
+	match := jsonActionRe.FindString(text)
+	if match != "" {
+		var m map[string]any
+		if json.Unmarshal([]byte(match), &m) == nil {
+			return m
+		}
+	}
+	return nil
+}
+
+func cleanTextForDisplay(text string) string {
+	// Remove JSON action blocks from agent messages shown to the user
+	text = jsonActionRe.ReplaceAllString(text, "")
+	text = regexp.MustCompile("```[a-z]*\n?").ReplaceAllString(text, "")
+	text = strings.TrimSpace(text)
+	if len(text) > 300 {
+		text = text[:300] + "…"
+	}
+	return text
 }
 
 func takeScreenshot(ctx context.Context) (string, error) {
@@ -337,13 +387,13 @@ func executeAction(ctx context.Context, input map[string]any) (string, error) {
 		coord, ok := input["coordinate"].([]any)
 		if ok && len(coord) >= 2 {
 			y := toFloat(coord[1])
+			_ = y
 			dir, _ := input["direction"].(string)
 			delta := 300.0
 			if dir == "up" {
 				delta = -300
 			}
 			script := fmt.Sprintf("window.scrollBy(0, %v)", delta)
-			_ = y
 			_, runErr = chromedp.Run(ctx, chromedp.Evaluate[any](script))
 		}
 		time.Sleep(300 * time.Millisecond)
@@ -397,112 +447,80 @@ func describeAction(input map[string]any) string {
 	return action
 }
 
-// ── Claude API types ──────────────────────────────────────────────────────────
+// ── Gemini API ────────────────────────────────────────────────────────────────
 
-type claudeMessage struct {
-	Role    string         `json:"role"`
-	Content []claudeContent `json:"content"`
+type geminiPart struct {
+	Text       string            `json:"text,omitempty"`
+	InlineData *geminiInlineData `json:"inline_data,omitempty"`
 }
 
-type claudeContent struct {
-	Type      string          `json:"type"`
-	Text      string          `json:"text,omitempty"`
-	Source    *imageSource    `json:"source,omitempty"`
-	ToolUseID string          `json:"tool_use_id,omitempty"`
-	Content   []claudeContent `json:"content,omitempty"`
+type geminiInlineData struct {
+	MimeType string `json:"mime_type"`
+	Data     string `json:"data"`
 }
 
-type imageSource struct {
-	Type      string `json:"type"`
-	MediaType string `json:"media_type"`
-	Data      string `json:"data"`
+type geminiContent struct {
+	Role  string       `json:"role"`
+	Parts []geminiPart `json:"parts"`
 }
 
-type claudeContentBlock struct {
-	Type  string         `json:"type"`
-	ID    string         `json:"id,omitempty"`
-	Name  string         `json:"name,omitempty"`
-	Text  string         `json:"text,omitempty"`
-	Input map[string]any `json:"input,omitempty"`
-}
-
-type claudeResponse struct {
-	Content    []claudeContentBlock `json:"content"`
-	StopReason string               `json:"stop_reason"`
-}
-
-func imageContent(b64 string) claudeContent {
-	return claudeContent{
-		Type: "image",
-		Source: &imageSource{
-			Type:      "base64",
-			MediaType: "image/png",
-			Data:      b64,
-		},
-	}
-}
-
-func contentFromBlocks(blocks []claudeContentBlock) []claudeContent {
-	out := make([]claudeContent, 0, len(blocks))
-	for _, b := range blocks {
-		switch b.Type {
-		case "text":
-			out = append(out, claudeContent{Type: "text", Text: b.Text})
-		case "tool_use":
-			inp, _ := json.Marshal(b.Input)
-			out = append(out, claudeContent{Type: "tool_use", Text: string(inp)})
-		}
-	}
-	return out
-}
-
-func callClaude(apiKey, system string, messages []claudeMessage) (*claudeResponse, error) {
+func callGemini(apiKey, system string, contents []geminiContent) (string, error) {
 	body := map[string]any{
-		"model":      claudeModel,
-		"max_tokens": 4096,
-		"system":     system,
-		"messages":   messages,
-		"tools": []map[string]any{
-			{
-				"type":              "computer_20241022",
-				"name":              "computer",
-				"display_width_px":  viewportW,
-				"display_height_px": viewportH,
-				"display_number":    1,
-			},
+		"system_instruction": map[string]any{
+			"parts": []map[string]any{{"text": system}},
 		},
-		"betas": []string{"computer-use-2024-10-22"},
+		"contents": contents,
+		"generationConfig": map[string]any{
+			"maxOutputTokens": 2048,
+			"temperature":     0.1,
+		},
 	}
 
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
-	req, err := http.NewRequest("POST", "https://api.anthropic.com/v1/messages", bytes.NewReader(jsonBody))
+	url := fmt.Sprintf(
+		"https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s",
+		geminiModel, apiKey,
+	)
+	req, err := http.NewRequest("POST", url, bytes.NewReader(jsonBody))
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
-	req.Header.Set("anthropic-beta", "computer-use-2024-10-22")
 
 	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
 		b, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("Claude API %d: %s", resp.StatusCode, string(b))
+		return "", fmt.Errorf("Gemini API %d: %s", resp.StatusCode, string(b))
 	}
 
-	var result claudeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
+	var result struct {
+		Candidates []struct {
+			Content struct {
+				Parts []geminiPart `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
 	}
-	return &result, nil
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", err
+	}
+
+	if len(result.Candidates) == 0 || len(result.Candidates[0].Content.Parts) == 0 {
+		return "", fmt.Errorf("empty Gemini response")
+	}
+
+	var sb strings.Builder
+	for _, p := range result.Candidates[0].Content.Parts {
+		sb.WriteString(p.Text)
+	}
+	return sb.String(), nil
 }

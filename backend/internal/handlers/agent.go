@@ -16,20 +16,21 @@ import (
 )
 
 type AgentHandler struct {
-	fs         *firestore.Client
-	anthropicKey string
-	encKey     []byte // 32-byte AES key for card decryption
+	fs        *firestore.Client
+	aiKey     string // Gemini API key
+	encKey    []byte // 32-byte AES key for card decryption
 }
 
-func NewAgentHandler(fs *firestore.Client, anthropicKey string) *AgentHandler {
+func NewAgentHandler(fs *firestore.Client, _ string) *AgentHandler {
 	var encKey []byte
 	if k := os.Getenv("CARD_ENCRYPTION_KEY"); len(k) == 32 {
 		encKey = []byte(k)
 	}
+	aiKey := os.Getenv("GEMINI_API_KEY")
 	return &AgentHandler{
-		fs:           fs,
-		anthropicKey: anthropicKey,
-		encKey:       encKey,
+		fs:     fs,
+		aiKey:  aiKey,
+		encKey: encKey,
 	}
 }
 
@@ -142,7 +143,7 @@ func (h *AgentHandler) Pay(c *gin.Context) {
 
 	cfg := agent.JobConfig{
 		JobID:        jobID,
-		APIKey:       h.anthropicKey,
+		APIKey:       h.aiKey,
 		ProviderName: providerName,
 		Amount:       finalAmount,
 		PaymentCode:  bill.PaymentCode,
