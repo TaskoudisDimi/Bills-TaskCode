@@ -465,7 +465,7 @@ type geminiContent struct {
 }
 
 // fallbackModels lists Gemini models to try in order when the primary is unavailable.
-var fallbackModels = []string{geminiModel}
+var fallbackModels = []string{geminiModel, "gemini-3.7-flash", "gemini-3.5-flash"}
 
 func callGemini(apiKey, system string, contents []geminiContent) (string, error) {
 	body := map[string]any{
