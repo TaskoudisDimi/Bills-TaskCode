@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	geminiModel   = "gemini-3.8-flash"
+	geminiModel   = "gemini-2.0-flash"
 	maxIterations = 50
 	viewportW     = 1280
 	viewportH     = 800
@@ -465,7 +465,7 @@ type geminiContent struct {
 }
 
 // fallbackModels lists Gemini models to try in order when the primary is unavailable.
-var fallbackModels = []string{geminiModel, "gemini-2.0-flash", "gemini-1.5-flash"}
+var fallbackModels = []string{geminiModel, "gemini-2.0-flash-exp", "gemini-1.5-flash", "gemini-1.5-pro"}
 
 func callGemini(apiKey, system string, contents []geminiContent) (string, error) {
 	body := map[string]any{
