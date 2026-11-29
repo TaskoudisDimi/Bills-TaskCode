@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	geminiModel   = "gemini-2.0-flash"
+	geminiModel   = "gemini-3.8-flash"
 	maxIterations = 50
 	viewportW     = 1280
 	viewportH     = 800
