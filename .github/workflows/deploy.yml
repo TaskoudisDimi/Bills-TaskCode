@@ -34,6 +34,7 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_VAPID_KEY: ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
           VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_OAUTH_CLIENT_ID }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
@@ -82,6 +83,6 @@ jobs:
             --cpu 2 \
             --timeout 600 \
             --min-instances 1 \
-            --update-env-vars "CARD_ENCRYPTION_KEY=${{ secrets.CARD_ENCRYPTION_KEY }}" \
+            --update-env-vars "CARD_ENCRYPTION_KEY=${{ secrets.CARD_ENCRYPTION_KEY }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
             --quiet
 
