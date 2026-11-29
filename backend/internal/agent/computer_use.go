@@ -464,6 +464,9 @@ type geminiContent struct {
 	Parts []geminiPart `json:"parts"`
 }
 
+// fallbackModels lists Gemini models to try in order when the primary is unavailable.
+var fallbackModels = []string{geminiModel, "gemini-2.0-flash", "gemini-1.5-flash"}
+
 func callGemini(apiKey, system string, contents []geminiContent) (string, error) {
 	body := map[string]any{
 		"system_instruction": map[string]any{
@@ -481,9 +484,30 @@ func callGemini(apiKey, system string, contents []geminiContent) (string, error)
 		return "", err
 	}
 
+	var lastErr error
+	for _, model := range fallbackModels {
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt > 0 {
+				time.Sleep(3 * time.Second)
+			}
+			result, err := doGeminiCall(apiKey, model, jsonBody)
+			if err == nil {
+				return result, nil
+			}
+			lastErr = err
+			// Only retry on 503 (overloaded); other errors break immediately
+			if !strings.Contains(err.Error(), "503") {
+				break
+			}
+		}
+	}
+	return "", lastErr
+}
+
+func doGeminiCall(apiKey, model string, jsonBody []byte) (string, error) {
 	url := fmt.Sprintf(
 		"https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s",
-		geminiModel, apiKey,
+		model, apiKey,
 	)
 	req, err := http.NewRequest("POST", url, bytes.NewReader(jsonBody))
 	if err != nil {
@@ -491,15 +515,15 @@ func callGemini(apiKey, system string, contents []geminiContent) (string, error)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 60 * time.Second}
+	client := &http.Client{Timeout: 90 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
 
+	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 {
-		b, _ := io.ReadAll(resp.Body)
 		return "", fmt.Errorf("Gemini API %d: %s", resp.StatusCode, string(b))
 	}
 
@@ -510,7 +534,7 @@ func callGemini(apiKey, system string, contents []geminiContent) (string, error)
 			} `json:"content"`
 		} `json:"candidates"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.Unmarshal(b, &result); err != nil {
 		return "", err
 	}
 

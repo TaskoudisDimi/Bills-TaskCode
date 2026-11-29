@@ -178,19 +178,19 @@
             <template v-else-if="phase === 'running' || phase === 'otp'">
 
               <!-- Status log -->
-              <div class="space-y-2">
+              <div ref="eventLogEl" class="space-y-1.5 max-h-64 overflow-y-auto pr-1 scroll-smooth">
                 <div
                   v-for="(event, i) in eventLog" :key="i"
-                  class="flex items-start gap-2.5 text-sm"
+                  class="flex items-start gap-2 text-sm"
                 >
-                  <span class="mt-0.5 text-base shrink-0">{{ eventIcon(event.type) }}</span>
-                  <span :class="eventColor(event.type)">{{ event.message }}</span>
+                  <span class="mt-0.5 shrink-0">{{ eventIcon(event.type) }}</span>
+                  <span :class="eventColor(event.type)" class="leading-snug">{{ event.message }}</span>
                 </div>
 
-                <!-- Spinner for running -->
-                <div v-if="phase === 'running'" class="flex items-center gap-2 text-sm text-gray-500 pt-1">
-                  <div class="w-3 h-3 rounded-full border-2 border-violet-500 border-t-transparent animate-spin shrink-0"></div>
-                  <span>Ο agent εργάζεται...</span>
+                <!-- Spinner always at bottom -->
+                <div v-if="phase === 'running'" class="flex items-center gap-2 text-xs text-gray-600 pt-1">
+                  <div class="w-2.5 h-2.5 rounded-full border-2 border-violet-500/60 border-t-transparent animate-spin shrink-0"></div>
+                  <span>Αναμονή απάντησης AI...</span>
                 </div>
               </div>
 
@@ -261,7 +261,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { auth } from '@/firebase'
 import api from '@/api/client'
@@ -302,6 +302,7 @@ const errorMessage = ref('')
 const currentJobId = ref('')
 const isRunning = computed(() => phase.value === 'running' || phase.value === 'otp')
 const inputPrompt = ref('Εισάγετε τον OTP που λάβατε στο κινητό σας.')
+const eventLogEl = ref<HTMLElement | null>(null)
 const selectedCard = computed(() => cards.value.find(c => c.id === selectedCardId.value) ?? null)
 
 const payAmount = ref<number>(0)
@@ -376,12 +377,22 @@ async function loadCards() {
   }
 }
 
+function pushEvent(type: string, message: string) {
+  eventLog.value.push({ type, message })
+  nextTick(() => {
+    if (eventLogEl.value) {
+      eventLogEl.value.scrollTop = eventLogEl.value.scrollHeight
+    }
+  })
+}
+
 async function startPayment() {
   if (!activeBill.value) return
 
   phase.value = 'running'
   eventLog.value = []
   currentJobId.value = ''
+  pushEvent('info', `Εκκίνηση agent για ${activeBill.value.user_provider?.nickname || activeBill.value.user_provider?.provider?.name}...`)
 
   const body = {
     credential_id: selectedCredId.value,
@@ -438,19 +449,19 @@ function handleAgentEvent(event: Record<string, any>) {
   }
 
   if (['started', 'navigating', 'agent_message', 'info', 'action'].includes(type)) {
-    if (message) eventLog.value.push({ type, message })
+    if (message) pushEvent(type, message)
   }
 
   if (type === 'otp_required') {
     phase.value = 'otp'
     inputPrompt.value = message || 'Εισάγετε τον OTP που λάβατε στο κινητό σας.'
-    eventLog.value.push({ type, message: message || 'Απαιτείται OTP' })
+    pushEvent(type, message || 'Απαιτείται OTP')
   }
 
   if (type === 'user_input_required') {
     phase.value = 'otp'
     inputPrompt.value = message || 'Απαιτείται εισαγωγή στοιχείου από τον χρήστη.'
-    eventLog.value.push({ type: 'otp_required', message: message || 'Απαιτείται εισαγωγή' })
+    pushEvent('otp_required', message || 'Απαιτείται εισαγωγή')
   }
 
   if (type === 'otp_received') {
