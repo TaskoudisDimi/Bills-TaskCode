@@ -2,7 +2,7 @@ import axios from 'axios'
 import { auth } from '@/firebase'
 
 const api = axios.create({
-  baseURL: (import.meta.env.VITE_API_URL as string | undefined) ?? '/api',
+  baseURL: (import.meta.env.VITE_API_URL as string | undefined) || '/api',
   headers: { 'Content-Type': 'application/json' },
 })
 
