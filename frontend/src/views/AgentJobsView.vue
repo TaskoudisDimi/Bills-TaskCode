@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useApi } from '@/composables/useApi'
+import api from '@/api/client'
 
 interface JobEvent {
   type: string
@@ -19,7 +19,6 @@ interface AgentJob {
   events: JobEvent[]
 }
 
-const api = useApi()
 const jobs = ref<AgentJob[]>([])
 const loading = ref(true)
 const expandedId = ref<string | null>(null)
