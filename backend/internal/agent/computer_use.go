@@ -486,17 +486,16 @@ func callGemini(apiKey, system string, contents []geminiContent) (string, error)
 
 	var lastErr error
 	for _, model := range fallbackModels {
-		for attempt := 0; attempt < 5; attempt++ {
+		for attempt := 0; attempt < 3; attempt++ {
 			if attempt > 0 {
-				wait := time.Duration(attempt*5) * time.Second
-				time.Sleep(wait)
+				time.Sleep(time.Duration(attempt*3) * time.Second)
 			}
 			result, err := doGeminiCall(apiKey, model, jsonBody)
 			if err == nil {
 				return result, nil
 			}
 			lastErr = err
-			// Only retry on 503 (overloaded); other errors break immediately
+			// Only retry on 503 (overloaded); other errors fall through to next model
 			if !strings.Contains(err.Error(), "503") {
 				break
 			}
@@ -516,7 +515,7 @@ func doGeminiCall(apiKey, model string, jsonBody []byte) (string, error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 90 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
