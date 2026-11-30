@@ -92,6 +92,18 @@ watch(showCopyModal, (v) => { if (v) openCopyModal() })
 // When source month changes, reset selections only
 watch(copyFromMonth, () => { copySelectedIds.value = new Set() })
 
+// Auto-fill notes/payment_code/payment_url from latest bill of same provider
+watch(() => form.value.user_provider_id, (id) => {
+  if (editingBill.value || !id) return
+  const latest = [...(unref(store.bills) ?? [])]
+    .filter(b => b.user_provider_id === id)
+    .sort((a, b) => new Date(b.due_date).getTime() - new Date(a.due_date).getTime())[0]
+  if (!latest) return
+  if (!form.value.payment_code && latest.payment_code) form.value.payment_code = latest.payment_code
+  if (!form.value.payment_url && latest.payment_url) form.value.payment_url = latest.payment_url
+  if (!form.value.notes && latest.notes) form.value.notes = latest.notes
+})
+
 function toggleCopyId(id: string) {
   const s = new Set(copySelectedIds.value)
   if (s.has(id)) s.delete(id)
@@ -217,6 +229,14 @@ const priceAlerts = computed(() => {
     if (latest.amount > prev.amount * 1.1) alerts.set(latest.id, prev.amount)
   }
   return alerts
+})
+
+const activeFilterCount = computed(() => {
+  let n = 0
+  if (filterMonth.value !== 'all') n++
+  if (filterMember.value !== 'all') n++
+  if (dateFrom.value || dateTo.value) n++
+  return n
 })
 
 const availableMonths = computed(() => {
@@ -971,21 +991,22 @@ async function onQrFileSelected(event: Event) {
           </button>
         </div>
 
-        <!-- Filter toggle (members only) -->
+        <!-- Filter toggle (always visible, shows active count) -->
         <button
-          v-if="membersStore.members.length > 0"
           @click="filterOpen = !filterOpen"
           class="shrink-0 flex items-center justify-center w-10 h-10 rounded-xl border transition-all relative"
-          :class="filterOpen || filterMember !== 'all'
+          :class="filterOpen || activeFilterCount > 0
             ? 'border-violet-500/40 bg-violet-500/10 text-violet-400'
             : 'border-white/[0.06] bg-[#111119] text-gray-500 hover:text-gray-300 hover:border-white/[0.12]'"
-          :title="locale === 'el' ? 'Φίλτρο μέλους' : 'Member filter'"
+          :title="locale === 'el' ? 'Φίλτρα' : 'Filters'"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
           </svg>
-          <span v-if="filterMember !== 'all'"
-            class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-violet-500 border-2 border-[#0b0b10]" />
+          <span v-if="activeFilterCount > 0"
+            class="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-violet-500 border border-[#0b0b10] text-[10px] font-bold text-white flex items-center justify-center px-0.5">
+            {{ activeFilterCount }}
+          </span>
         </button>
 
         <!-- More actions menu -->
@@ -1073,54 +1094,7 @@ async function onQrFileSelected(event: Event) {
         </div>
       </div>
 
-      <!-- Date range (always visible) -->
-      <div class="space-y-2 mb-2">
-        <div class="grid grid-cols-2 gap-2">
-          <input v-model="dateFrom" type="date" @change="filterMonth = 'all'; clearSelection()"
-            class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/60 focus:border-transparent transition-all [color-scheme:dark]"
-            :class="dateFrom ? 'border-violet-500/40 text-gray-200' : ''" />
-          <input v-model="dateTo" type="date" @change="filterMonth = 'all'; clearSelection()"
-            class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/60 focus:border-transparent transition-all [color-scheme:dark]"
-            :class="dateTo ? 'border-violet-500/40 text-gray-200' : ''" />
-        </div>
-        <button
-          v-if="dateFrom || dateTo"
-          @click="dateFrom = ''; dateTo = ''; clearSelection()"
-          class="w-full h-9 flex items-center justify-center gap-2 rounded-xl border border-white/[0.06] text-sm text-gray-400 hover:text-gray-200 hover:border-white/[0.1] transition-colors"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
-          {{ locale === 'el' ? 'Καθαρισμός εύρους' : 'Clear range' }}
-        </button>
-      </div>
-
-      <!-- Row 2: Month chips + Copy button -->
-      <div v-if="availableMonths.length > 1" class="flex gap-1.5 overflow-x-auto mb-3 pb-0.5 scrollbar-none items-center">
-        <button
-          @click="setFilterMonth('all')"
-          class="whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0"
-          :class="filterMonth === 'all'
-            ? 'bg-white/10 text-white border border-white/20'
-            : 'text-gray-500 border border-white/[0.05] hover:border-white/[0.1] hover:text-gray-300'"
-        >
-          {{ locale === 'el' ? 'Όλοι' : 'All' }}
-        </button>
-        <button
-          v-for="month in availableMonths"
-          :key="month"
-          @click="setFilterMonth(month)"
-          class="whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0"
-          :class="filterMonth === month
-            ? 'bg-white/10 text-white border border-white/20'
-            : 'text-gray-500 border border-white/[0.05] hover:border-white/[0.1] hover:text-gray-300'"
-        >
-          {{ monthLabel(month) }}
-        </button>
-
-      </div>
-
-      <!-- Expandable filter panel -->
+      <!-- Expandable filter panel: months + date range + members -->
       <Transition
         enter-active-class="transition-all duration-200 ease-out"
         enter-from-class="opacity-0 -translate-y-1"
@@ -1129,35 +1103,61 @@ async function onQrFileSelected(event: Event) {
         leave-from-class="opacity-100 translate-y-0"
         leave-to-class="opacity-0 -translate-y-1"
       >
-        <div v-if="filterOpen" class="mb-3 space-y-3 p-4 bg-[#111119] rounded-2xl border border-white/[0.06]">
-          <!-- Member chips -->
-          <div v-if="membersStore.members.length > 0" class="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none">
-            <button
-              @click="filterMember = 'all'; clearSelection()"
-              class="whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold transition-all shrink-0"
-              :class="filterMember === 'all'
-                ? 'bg-white/10 text-white border border-white/20'
-                : 'text-gray-500 border border-white/[0.06] hover:border-white/[0.12] hover:text-gray-300'"
-            >{{ locale === 'el' ? 'Όλοι' : 'All' }}</button>
-            <button
-              v-for="m in membersStore.members"
-              :key="m.id"
-              @click="filterMember = m.id; clearSelection()"
-              class="whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold transition-all shrink-0 border"
-              :class="filterMember === m.id ? 'text-white border-transparent' : 'text-gray-500 border-white/[0.06] hover:border-white/[0.12] hover:text-gray-300'"
-              :style="filterMember === m.id ? { backgroundColor: m.color } : {}"
-            >
-              <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: filterMember === m.id ? 'rgba(255,255,255,0.6)' : m.color }" />
-              {{ m.name }}
-            </button>
+        <div v-if="filterOpen" class="mb-3 space-y-4 p-4 bg-[#111119] rounded-2xl border border-white/[0.06]">
+
+          <!-- Month chips -->
+          <div v-if="availableMonths.length > 0">
+            <p class="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-2">{{ locale === 'el' ? 'Μήνας' : 'Month' }}</p>
+            <div class="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+              <button @click="setFilterMonth('all')"
+                class="whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0"
+                :class="filterMonth === 'all' ? 'bg-white/10 text-white border border-white/20' : 'text-gray-500 border border-white/[0.05] hover:border-white/[0.1] hover:text-gray-300'">
+                {{ locale === 'el' ? 'Όλοι' : 'All' }}
+              </button>
+              <button v-for="month in availableMonths" :key="month" @click="setFilterMonth(month)"
+                class="whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0"
+                :class="filterMonth === month ? 'bg-white/10 text-white border border-white/20' : 'text-gray-500 border border-white/[0.05] hover:border-white/[0.1] hover:text-gray-300'">
+                {{ monthLabel(month) }}
+              </button>
+            </div>
           </div>
 
-          <button
-            v-if="filterMember !== 'all'"
-            @click="filterMember = 'all'; filterOpen = false; clearSelection()"
-            class="w-full py-2 rounded-xl border border-white/[0.06] text-sm text-gray-400 hover:text-gray-200 hover:border-white/[0.12] transition-colors font-semibold"
-          >
-            {{ t('bills.clear_filter') }}
+          <!-- Date range -->
+          <div>
+            <p class="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-2">{{ locale === 'el' ? 'Εύρος ημερομηνιών' : 'Date range' }}</p>
+            <div class="grid grid-cols-2 gap-2">
+              <input v-model="dateFrom" type="date" @change="filterMonth = 'all'; clearSelection()"
+                class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/60 focus:border-transparent transition-all [color-scheme:dark]"
+                :class="dateFrom ? 'border-violet-500/40 text-gray-200' : ''" />
+              <input v-model="dateTo" type="date" @change="filterMonth = 'all'; clearSelection()"
+                class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/60 focus:border-transparent transition-all [color-scheme:dark]"
+                :class="dateTo ? 'border-violet-500/40 text-gray-200' : ''" />
+            </div>
+          </div>
+
+          <!-- Member filter -->
+          <div v-if="membersStore.members.length > 0">
+            <p class="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-2">{{ locale === 'el' ? 'Μέλος' : 'Member' }}</p>
+            <div class="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none">
+              <button @click="filterMember = 'all'; clearSelection()"
+                class="whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold transition-all shrink-0"
+                :class="filterMember === 'all' ? 'bg-white/10 text-white border border-white/20' : 'text-gray-500 border border-white/[0.06] hover:border-white/[0.12] hover:text-gray-300'">
+                {{ locale === 'el' ? 'Όλοι' : 'All' }}
+              </button>
+              <button v-for="m in membersStore.members" :key="m.id" @click="filterMember = m.id; clearSelection()"
+                class="whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold transition-all shrink-0 border"
+                :class="filterMember === m.id ? 'text-white border-transparent' : 'text-gray-500 border-white/[0.06] hover:border-white/[0.12] hover:text-gray-300'"
+                :style="filterMember === m.id ? { backgroundColor: m.color } : {}">
+                <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: filterMember === m.id ? 'rgba(255,255,255,0.6)' : m.color }" />
+                {{ m.name }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Clear all -->
+          <button v-if="activeFilterCount > 0" @click="clearDateFilter()"
+            class="w-full py-2 rounded-xl border border-white/[0.06] text-sm text-gray-400 hover:text-gray-200 hover:border-white/[0.12] transition-colors font-semibold">
+            {{ locale === 'el' ? 'Καθαρισμός φίλτρων' : 'Clear filters' }}
           </button>
         </div>
       </Transition>
