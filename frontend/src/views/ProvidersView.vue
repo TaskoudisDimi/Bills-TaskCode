@@ -51,9 +51,27 @@ const allCategories = computed(() => {
   return [...seededCategoryOrder, ...extra]
 })
 
+const unpaidByProvider = computed(() => {
+  const bills = unref(store.bills)
+  if (!Array.isArray(bills)) return {} as Record<string, number>
+  const totals: Record<string, number> = {}
+  for (const b of bills) {
+    if (b.status === 'pending' || b.status === 'overdue') {
+      const pid = b.user_provider_id
+      if (pid) totals[pid] = (totals[pid] || 0) + (Number(b.amount) || 0)
+    }
+  }
+  return totals
+})
+
 onMounted(async () => {
   try {
-    await Promise.all([store.fetchProviders(), store.fetchUserProviders(), store.fetchProviderTemplates()])
+    await Promise.all([
+      store.fetchProviders(),
+      store.fetchUserProviders(),
+      store.fetchProviderTemplates(),
+      store.fetchBills(),
+    ])
   } finally {
     loading.value = false
   }
@@ -207,6 +225,9 @@ async function deleteTemplate(id: string) {
               <p class="text-sm font-semibold text-gray-50">{{ up.nickname || up.provider?.name }}</p>
               <p class="text-xs text-gray-400">{{ categoryLabel(up.provider?.category) }}</p>
               <p v-if="up.account_num" class="text-xs text-gray-400">{{ up.account_num }}</p>
+              <p v-if="unpaidByProvider[up.id]" class="text-xs font-semibold text-orange-400 mt-0.5">
+                Χρωστάς: €{{ unpaidByProvider[up.id].toFixed(2) }}
+              </p>
             </div>
           </div>
           <button
