@@ -22,10 +22,9 @@ func (h *ProviderTemplatesHandler) col() *firestore.CollectionRef {
 }
 
 func (h *ProviderTemplatesHandler) List(c *gin.Context) {
-	userID := c.MustGet("user_id").(string)
 	ctx := context.Background()
 
-	docs, err := h.col().Where("user_id", "==", userID).Documents(ctx).GetAll()
+	docs, err := h.col().Documents(ctx).GetAll()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

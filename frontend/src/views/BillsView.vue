@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, unref, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, unref, watch, nextTick } from 'vue'
 import { useBillsStore } from '@/stores/bills'
 import { useCardsStore } from '@/stores/cards'
 import { useMembersStore } from '@/stores/members'
@@ -71,6 +71,14 @@ async function loadMoreBills() {
 const qrScanInput = ref<HTMLInputElement | null>(null)
 const qrScanning = ref(false)
 const qrScanError = ref('')
+
+// Feature 5: Camera QR scan
+const cameraModal = ref(false)
+const cameraVideoEl = ref<HTMLVideoElement | null>(null)
+const cameraStreamRef = ref<MediaStream | null>(null)
+const cameraScanError = ref('')
+const cameraActive = ref(false)
+let cameraLoopId: ReturnType<typeof setInterval> | null = null
 
 // Copy-month modal
 const showCopyModal = ref(false)
@@ -444,6 +452,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   document.removeEventListener('click', closeActionMenus)
+  stopCamera()
 })
 
 function clearDateFilter() {
@@ -740,6 +749,76 @@ async function onFileSelected(event: Event) {
   } finally {
     scanning.value = false
   }
+}
+
+// Feature 5: Camera QR scan
+async function openCameraQr() {
+  cameraScanError.value = ''
+  qrScanError.value = ''
+  cameraModal.value = true
+  await nextTick()
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    })
+    cameraStreamRef.value = stream
+    if (cameraVideoEl.value) {
+      cameraVideoEl.value.srcObject = stream
+      await cameraVideoEl.value.play()
+      startCameraLoop()
+    }
+  } catch (err: unknown) {
+    const e = err as { name?: string }
+    cameraScanError.value = e?.name === 'NotAllowedError'
+      ? (locale.value === 'el' ? 'Δεν επιτράπηκε πρόσβαση στην κάμερα.' : 'Camera access denied.')
+      : (locale.value === 'el' ? 'Δεν βρέθηκε κάμερα.' : 'No camera found.')
+    cameraModal.value = false
+    qrScanError.value = cameraScanError.value
+  }
+}
+
+function stopCamera() {
+  if (cameraLoopId) { clearInterval(cameraLoopId); cameraLoopId = null }
+  cameraStreamRef.value?.getTracks().forEach(t => t.stop())
+  cameraStreamRef.value = null
+  cameraModal.value = false
+  cameraActive.value = false
+}
+
+async function startCameraLoop() {
+  const jsQR = (await import('jsqr')).default
+  cameraActive.value = true
+  cameraLoopId = setInterval(() => {
+    const video = cameraVideoEl.value
+    if (!video || video.readyState < 2) return
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.drawImage(video, 0, 0)
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const code = jsQR(imageData.data, imageData.width, imageData.height)
+    if (!code) return
+    stopCamera()
+    const raw = code.data
+    const rfMatch = raw.match(/RF\d{2}[A-Z0-9]{1,21}/i)
+    if (rfMatch) form.value.payment_code = rfMatch[0].toUpperCase()
+    const amountMatch = raw.match(/(?:EUR|€|ΠΟΣΟ\s*:|AMOUNT\s*:?)\s*(\d+[.,]\d{2})/i)
+    if (amountMatch) form.value.amount = amountMatch[1]!.replace(',', '.')
+    const dateIso = raw.match(/(\d{4}-\d{2}-\d{2})/)
+    if (dateIso) {
+      form.value.due_date = dateIso[1]!
+    } else {
+      const dmy = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/)
+      if (dmy) form.value.due_date = `${dmy[3]}-${dmy[2]}-${dmy[1]}`
+    }
+    if (rfMatch || amountMatch) {
+      toast(locale.value === 'el' ? 'QR διαβάστηκε!' : 'QR scanned!', 'success')
+    } else {
+      qrScanError.value = `QR: ${raw.slice(0, 80)}`
+    }
+  }, 250)
 }
 
 // Feature 4: QR code scan from image
@@ -1787,11 +1866,24 @@ async function onQrFileSelected(event: Event) {
               @click="triggerQrScan"
               :disabled="scanning || parsingEmail || qrScanning"
               class="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.06] text-gray-400 transition-colors disabled:opacity-60"
-              :title="locale === 'el' ? 'Σάρωση QR' : 'Scan QR'"
+              :title="locale === 'el' ? 'Σάρωση QR από εικόνα' : 'Scan QR from image'"
             >
               <span v-if="qrScanning" class="animate-spin">⏳</span>
               <span v-else>📲</span>
               <span class="hidden sm:inline">QR</span>
+            </button>
+            <button
+              type="button"
+              @click="openCameraQr"
+              :disabled="scanning || parsingEmail || qrScanning || cameraActive"
+              class="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.06] text-gray-400 transition-colors disabled:opacity-60"
+              :title="locale === 'el' ? 'Σάρωση με κάμερα' : 'Scan with camera'"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-3.5 h-3.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" />
+              </svg>
+              <span class="hidden sm:inline">{{ locale === 'el' ? 'Κάμερα' : 'Cam' }}</span>
             </button>
             <button
               type="button"
@@ -2101,6 +2193,36 @@ async function onQrFileSelected(event: Event) {
     :bill="agentBill"
     @paid="(id) => { store.markPaid(id); showAgentModal = false }"
   />
+
+  <!-- Camera QR Modal -->
+  <Teleport to="body">
+    <div v-if="cameraModal" class="fixed inset-0 bg-black/90 flex items-center justify-center z-[70] p-4" @click.self="stopCamera">
+      <div class="relative w-full max-w-sm">
+        <div class="flex items-center justify-between mb-3">
+          <p class="text-sm font-semibold text-white">{{ locale === 'el' ? 'Σάρωση QR κώδικα' : 'Scan QR Code' }}</p>
+          <button @click="stopCamera" class="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-white/[0.08] transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <p class="text-xs text-gray-400 mb-3 text-center">{{ locale === 'el' ? 'Στόχευσε στο QR κώδικα του λογαριασμού' : 'Point camera at the QR code on the bill' }}</p>
+        <div class="relative rounded-2xl overflow-hidden bg-black aspect-video border border-white/[0.08]">
+          <video ref="cameraVideoEl" autoplay playsinline muted class="w-full h-full object-cover" />
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-44 h-44 border-2 border-violet-400/80 rounded-xl" style="box-shadow: 0 0 0 9999px rgba(0,0,0,0.4)">
+              <div class="absolute top-0 left-0 w-5 h-5 border-t-2 border-l-2 border-violet-400 rounded-tl-lg -translate-x-px -translate-y-px" />
+              <div class="absolute top-0 right-0 w-5 h-5 border-t-2 border-r-2 border-violet-400 rounded-tr-lg translate-x-px -translate-y-px" />
+              <div class="absolute bottom-0 left-0 w-5 h-5 border-b-2 border-l-2 border-violet-400 rounded-bl-lg -translate-x-px translate-y-px" />
+              <div class="absolute bottom-0 right-0 w-5 h-5 border-b-2 border-r-2 border-violet-400 rounded-br-lg translate-x-px translate-y-px" />
+            </div>
+          </div>
+        </div>
+        <p class="text-xs text-gray-500 mt-3 text-center">{{ locale === 'el' ? 'Ανίχνευση αυτόματα — δεν χρειάζεται κλικ' : 'Detection is automatic — no button press needed' }}</p>
+        <p v-if="cameraScanError" class="text-red-400 text-xs mt-2 text-center">{{ cameraScanError }}</p>
+      </div>
+    </div>
+  </Teleport>
 
   </div>
 </template>
