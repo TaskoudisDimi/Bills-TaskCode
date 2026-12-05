@@ -53,6 +53,23 @@ type Bill struct {
 	AttachmentURL  string       `json:"attachment_url" firestore:"attachment_url"`
 	CreatedAt      time.Time    `json:"created_at" firestore:"created_at"`
 	UpdatedAt      time.Time    `json:"updated_at" firestore:"updated_at"`
+	// Set at response time only (not stored in Firestore)
+	SharedFrom       string `json:"shared_from,omitempty" firestore:"-"`
+	SharedPermission string `json:"shared_permission,omitempty" firestore:"-"`
+}
+
+// SharedAccess is stored in the "sharedAccess" collection
+type SharedAccess struct {
+	ID              string     `json:"id" firestore:"-"`
+	OwnerUID        string     `json:"owner_uid" firestore:"owner_uid"`
+	SharedWithUID   string     `json:"shared_with_uid" firestore:"shared_with_uid"`
+	OwnerDisplay    string     `json:"owner_display" firestore:"owner_display"`
+	Permission      string     `json:"permission" firestore:"permission"` // "read" | "write"
+	Status          string     `json:"status" firestore:"status"`         // "pending" | "active"
+	InviteCode      string     `json:"invite_code" firestore:"invite_code"`
+	InviteExpiresAt time.Time  `json:"invite_expires_at" firestore:"invite_expires_at"`
+	CreatedAt       time.Time  `json:"created_at" firestore:"created_at"`
+	AcceptedAt      *time.Time `json:"accepted_at" firestore:"accepted_at"`
 }
 
 // Expense is stored in the "expenses" collection

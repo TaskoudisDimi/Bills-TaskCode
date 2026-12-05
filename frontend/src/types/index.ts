@@ -37,6 +37,7 @@ export interface Member {
 
 export interface Bill {
   id: string
+  user_id?: string
   member_id: string
   user_provider_id: string
   user_provider: UserProvider
@@ -54,6 +55,21 @@ export interface Bill {
   attachment_url: string
   created_at: string
   updated_at: string
+  shared_from?: string
+  shared_permission?: 'read' | 'write'
+}
+
+export interface SharedAccess {
+  id: string
+  owner_uid: string
+  shared_with_uid: string
+  owner_display: string
+  permission: 'read' | 'write'
+  status: 'pending' | 'active'
+  invite_code: string
+  invite_expires_at: string
+  created_at: string
+  accepted_at: string | null
 }
 
 export interface Card {

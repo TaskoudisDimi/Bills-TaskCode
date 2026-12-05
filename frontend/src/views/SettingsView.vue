@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
+import type { SharedAccess } from '@/types'
 import { updateProfile, sendPasswordResetEmail, deleteUser, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth'
 import { auth } from '@/firebase'
 import { useAuthStore } from '@/stores/auth'
@@ -85,6 +86,56 @@ const deletePassword = ref('')
 const showDeleteModal = ref(false)
 const deletingAccount = ref(false)
 
+// Sharing
+const shares = ref<SharedAccess[]>([])
+const sharesLoading = ref(false)
+const inviteCode = ref('')
+const invitePermission = ref<'read' | 'write'>('read')
+const inviteResult = ref<SharedAccess | null>(null)
+const acceptCode = ref('')
+const acceptLoading = ref(false)
+const acceptError = ref('')
+const copiedInvite = ref(false)
+
+async function loadShares() {
+  sharesLoading.value = true
+  try { shares.value = await billsStore.fetchShares() }
+  finally { sharesLoading.value = false }
+}
+
+async function createInvite() {
+  inviteResult.value = await billsStore.generateInvite(invitePermission.value)
+}
+
+async function doAcceptInvite() {
+  if (!acceptCode.value.trim()) return
+  acceptLoading.value = true
+  acceptError.value = ''
+  try {
+    await billsStore.acceptInvite(acceptCode.value.trim())
+    acceptCode.value = ''
+    await loadShares()
+    await billsStore.fetchBills()
+    toast('Πρόσβαση ενεργοποιήθηκε!', 'success')
+  } catch (e: any) {
+    acceptError.value = e.response?.data?.error || 'Μη έγκυρος κωδικός'
+  } finally {
+    acceptLoading.value = false
+  }
+}
+
+async function revokeShare(id: string) {
+  await billsStore.revokeShare(id)
+  shares.value = shares.value.filter(s => s.id !== id)
+  toast('Πρόσβαση ανακλήθηκε', 'info')
+}
+
+function copyInviteCode(code: string) {
+  navigator.clipboard.writeText(code)
+  copiedInvite.value = true
+  setTimeout(() => { copiedInvite.value = false }, 2000)
+}
+
 const currencyOptions = [
   { value: 'EUR', label: '€ Euro' },
   { value: 'USD', label: '$ Dollar' },
@@ -104,6 +155,7 @@ onMounted(async () => {
     settingsStore.fetchSettings(),
     billsStore.fetchBills(),
     membersStore.fetchMembers(),
+    loadShares(),
   ])
 })
 
@@ -1157,6 +1209,104 @@ async function confirmDeleteAccount() {
             </svg>
             <span class="truncate">{{ authStore.user?.email }}</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sharing section -->
+    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5 space-y-5">
+      <div>
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Κοινή Χρήση Λογαριασμών</h3>
+        <p class="text-xs text-gray-500 mt-0.5">Μοιράσου τους λογαριασμούς σου με άλλο account ή δες λογαριασμούς που μοιράστηκαν μαζί σου.</p>
+      </div>
+
+      <!-- Generate invite -->
+      <div class="bg-white/[0.03] rounded-xl border border-white/[0.06] p-4 space-y-3">
+        <p class="text-xs font-semibold text-gray-300">Δημιούργησε πρόσκληση</p>
+        <div class="flex gap-2 items-center flex-wrap">
+          <div class="flex gap-1 bg-white/[0.04] rounded-lg p-0.5 border border-white/[0.06]">
+            <button
+              @click="invitePermission = 'read'"
+              class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+              :class="invitePermission === 'read' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
+            >Μόνο ανάγνωση</button>
+            <button
+              @click="invitePermission = 'write'"
+              class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+              :class="invitePermission === 'write' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
+            >Πλήρης πρόσβαση</button>
+          </div>
+          <button
+            @click="createInvite"
+            class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition-colors"
+          >Δημιούργησε κωδικό</button>
+        </div>
+        <div v-if="inviteResult" class="bg-white/[0.04] rounded-xl border border-violet-700/40 p-3">
+          <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Κωδικός πρόσκλησης · ισχύει 48ω</p>
+          <div class="flex items-center gap-2">
+            <code class="text-lg font-mono font-black text-violet-300 tracking-widest flex-1 select-all">{{ inviteResult.invite_code.toUpperCase() }}</code>
+            <button
+              @click="copyInviteCode(inviteResult.invite_code)"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0"
+              :class="copiedInvite ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.06] text-gray-400 hover:text-white'"
+            >{{ copiedInvite ? '✓ Αντιγράφηκε' : 'Αντιγραφή' }}</button>
+          </div>
+          <p class="text-xs text-gray-500 mt-1.5">Δώσε αυτόν τον κωδικό στο άλλο account · πρόσβαση: <span class="text-violet-300 font-semibold">{{ inviteResult.permission === 'read' ? 'Ανάγνωση' : 'Πλήρης' }}</span></p>
+        </div>
+      </div>
+
+      <!-- Accept invite -->
+      <div class="bg-white/[0.03] rounded-xl border border-white/[0.06] p-4 space-y-3">
+        <p class="text-xs font-semibold text-gray-300">Αποδοχή πρόσκλησης</p>
+        <div class="flex gap-2">
+          <input
+            v-model="acceptCode"
+            placeholder="Κωδικός 8 χαρακτήρων"
+            maxlength="8"
+            class="flex-1 px-3 py-2 rounded-xl border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono uppercase tracking-widest"
+            @keydown.enter="doAcceptInvite"
+          />
+          <button
+            @click="doAcceptInvite"
+            :disabled="acceptLoading || !acceptCode.trim()"
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+          >{{ acceptLoading ? '…' : 'Αποδοχή' }}</button>
+        </div>
+        <p v-if="acceptError" class="text-red-400 text-xs">{{ acceptError }}</p>
+      </div>
+
+      <!-- Active shares list -->
+      <div v-if="sharesLoading" class="text-xs text-gray-500 py-2">Φόρτωση…</div>
+      <div v-else-if="shares.length > 0" class="space-y-2">
+        <p class="text-xs font-semibold text-gray-400">Ενεργές συνδέσεις</p>
+        <div
+          v-for="s in shares"
+          :key="s.id"
+          class="flex items-center gap-3 bg-white/[0.03] rounded-xl border border-white/[0.05] px-4 py-3"
+        >
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-medium text-gray-200 truncate">
+              <span v-if="s.owner_uid !== authStore.user?.id" class="text-violet-300">{{ s.owner_display }}</span>
+              <span v-else class="text-gray-300">{{ s.shared_with_uid ? `UID: ${s.shared_with_uid.slice(0, 12)}…` : 'Αναμένει αποδοχή' }}</span>
+            </p>
+            <p class="text-xs text-gray-500 mt-0.5">
+              <span v-if="s.owner_uid !== authStore.user?.id">Μοιράζεται μαζί σου · </span>
+              <span v-else>Μοιράζεσαι · </span>
+              <span :class="s.permission === 'write' ? 'text-orange-400' : 'text-gray-400'">
+                {{ s.permission === 'read' ? 'Ανάγνωση' : 'Πλήρης πρόσβαση' }}
+              </span>
+              <span v-if="s.status === 'pending'" class="text-amber-400"> · Αναμένει</span>
+            </p>
+          </div>
+          <button
+            @click="revokeShare(s.id)"
+            class="shrink-0 p-1.5 rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-900/20 transition-colors"
+            title="Ανάκληση πρόσβασης"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
         </div>
       </div>
     </section>

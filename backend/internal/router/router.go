@@ -40,6 +40,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	membersH := handlers.NewMembersHandler(fs)
 	agentH := handlers.NewAgentHandler(fs, anthropicKey)
 	adminH := handlers.NewAdminHandler(fs)
+	sharingH := handlers.NewSharingHandler(fs)
 
 	authMW := middleware.Auth(authClient)
 	rateMW := middleware.RateLimit()
@@ -126,6 +127,12 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 			agent.GET("/credentials", agentH.GetCredentials)
 			agent.GET("/jobs", agentH.ListJobs)
 		}
+
+		// Sharing routes
+		protected.GET("/sharing", sharingH.ListShares)
+		protected.POST("/sharing/invite", sharingH.GenerateInvite)
+		protected.POST("/sharing/accept", sharingH.AcceptInvite)
+		protected.DELETE("/sharing/:id", sharingH.RevokeAccess)
 
 		// Admin routes — requires admin UID
 		admin := protected.Group("/admin")

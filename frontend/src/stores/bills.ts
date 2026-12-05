@@ -8,7 +8,7 @@ function safeArr<T>(ref: any): T[] {
 import { collection, query, where, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { db, auth } from '@/firebase'
 import api from '@/api/client'
-import type { Bill, UserProvider, Provider, DashboardSummary, UserProviderTemplate, ScanResult, AnalyticsSummary } from '@/types'
+import type { Bill, UserProvider, Provider, DashboardSummary, UserProviderTemplate, ScanResult, AnalyticsSummary, SharedAccess } from '@/types'
 
 
 export const useBillsStore = defineStore('bills', () => {
@@ -189,6 +189,25 @@ export const useBillsStore = defineStore('bills', () => {
     await api.post('/notify/register', { token })
   }
 
+  async function fetchShares(): Promise<SharedAccess[]> {
+    const { data } = await api.get<SharedAccess[]>('/sharing')
+    return data
+  }
+
+  async function generateInvite(permission: 'read' | 'write'): Promise<SharedAccess> {
+    const { data } = await api.post<SharedAccess>('/sharing/invite', { permission })
+    return data
+  }
+
+  async function acceptInvite(code: string): Promise<SharedAccess> {
+    const { data } = await api.post<SharedAccess>('/sharing/accept', { code })
+    return data
+  }
+
+  async function revokeShare(id: string): Promise<void> {
+    await api.delete(`/sharing/${id}`)
+  }
+
   // ── Real-time sync via Firestore onSnapshot ─────────────────────────────────
   let billsUnsub: Unsubscribe | null = null
   let providersUnsub: Unsubscribe | null = null
@@ -230,5 +249,6 @@ export const useBillsStore = defineStore('bills', () => {
     fetchProviders, fetchUserProviders, addUserProvider, deleteUserProvider,
     fetchProviderTemplates, createProviderTemplate, deleteProviderTemplate,
     scanBill, parseEmail, scanEmails, registerNotificationToken, startRealtimeSync, stopRealtimeSync,
+    fetchShares, generateInvite, acceptInvite, revokeShare,
   }
 })

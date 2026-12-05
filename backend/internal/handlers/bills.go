@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,28 @@ func NewBillsHandler(fs *firestore.Client) *BillsHandler {
 
 func (h *BillsHandler) bills(ctx context.Context) *firestore.CollectionRef {
 	return h.fs.Collection("bills")
+}
+
+// canWriteBill returns true if userID is the bill owner, or has active write-access via sharedAccess
+func (h *BillsHandler) canWriteBill(ctx context.Context, userID, billOwnerUID string) bool {
+	if userID == billOwnerUID {
+		return true
+	}
+	docs, err := h.fs.Collection("sharedAccess").
+		Where("owner_uid", "==", billOwnerUID).
+		Where("shared_with_uid", "==", userID).
+		Documents(ctx).GetAll()
+	if err != nil {
+		return false
+	}
+	for _, d := range docs {
+		var sa models.SharedAccess
+		d.DataTo(&sa)
+		if sa.Status == "active" && sa.Permission == "write" {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *BillsHandler) ListBills(c *gin.Context) {
@@ -101,6 +124,53 @@ func (h *BillsHandler) ListBills(c *gin.Context) {
 		c.Header("X-Next-Cursor", last.DueDate.Format(time.RFC3339))
 	}
 	c.Header("X-Has-More", fmt.Sprintf("%t", hasMore))
+
+	// Append bills from accounts sharing with this user (only on first page, no cursor)
+	if c.Query("cursor") == "" {
+		sharedDocs, _ := h.fs.Collection("sharedAccess").
+			Where("shared_with_uid", "==", userID).
+			Where("status", "==", "active").
+			Documents(ctx).GetAll()
+
+		for _, sd := range sharedDocs {
+			var sa models.SharedAccess
+			sd.DataTo(&sa)
+			ownerDocs, err := h.bills(ctx).
+				Where("user_id", "==", sa.OwnerUID).
+				OrderBy("due_date", firestore.Desc).
+				Limit(200).
+				Documents(ctx).GetAll()
+			if err != nil {
+				continue
+			}
+			for _, d := range ownerDocs {
+				var b models.Bill
+				if d.DataTo(&b) != nil {
+					continue
+				}
+				b.ID = d.Ref.ID
+				b.SharedFrom = sa.OwnerDisplay
+				b.SharedPermission = sa.Permission
+				if b.UserProvider.Provider.Name == "" && b.UserProviderID != "" {
+					if upDoc, err := h.fs.Collection("userProviders").Doc(b.UserProviderID).Get(ctx); err == nil {
+						var up models.UserProvider
+						upDoc.DataTo(&up)
+						up.ID = upDoc.Ref.ID
+						b.UserProvider = up
+					}
+				}
+				if b.Status == "pending" && now.After(b.DueDate) {
+					b.Status = "overdue"
+				}
+				bills = append(bills, b)
+			}
+		}
+
+		sort.Slice(bills, func(i, j int) bool {
+			return bills[i].DueDate.After(bills[j].DueDate)
+		})
+	}
+
 	c.JSON(http.StatusOK, bills)
 }
 
@@ -178,7 +248,7 @@ func (h *BillsHandler) UpdateBill(c *gin.Context) {
 	}
 	var bill models.Bill
 	doc.DataTo(&bill)
-	if bill.UserID != userID {
+	if !h.canWriteBill(ctx, userID, bill.UserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 		return
 	}
@@ -369,7 +439,7 @@ func (h *BillsHandler) DeleteBill(c *gin.Context) {
 	}
 	var bill models.Bill
 	doc.DataTo(&bill)
-	if bill.UserID != userID {
+	if !h.canWriteBill(ctx, userID, bill.UserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 		return
 	}
@@ -432,7 +502,7 @@ func (h *BillsHandler) MarkPaid(c *gin.Context) {
 	}
 	var bill models.Bill
 	doc.DataTo(&bill)
-	if bill.UserID != userID {
+	if !h.canWriteBill(ctx, userID, bill.UserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 		return
 	}
@@ -515,7 +585,7 @@ func (h *BillsHandler) MarkUnpaid(c *gin.Context) {
 	}
 	var bill models.Bill
 	doc.DataTo(&bill)
-	if bill.UserID != userID {
+	if !h.canWriteBill(ctx, userID, bill.UserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 		return
 	}

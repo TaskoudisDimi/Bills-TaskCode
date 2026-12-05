@@ -1467,6 +1467,12 @@ async function onQrFileSelected(event: Event) {
                     {{ membersStore.members.find(m => m.id === item.bill!.member_id)!.name }}
                   </span>
                   <span v-if="item.bill.recurring" class="text-[11px] text-violet-400 font-bold shrink-0">↻</span>
+                  <span v-if="item.bill.shared_from" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-900/30 border border-blue-700/40 text-[10px] font-bold text-blue-300 shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5">
+                      <path d="M4.5 6.375a4.125 4.125 0 1 1 8.25 0 4.125 4.125 0 0 1-8.25 0ZM14.25 8.625a3.375 3.375 0 1 1 6.75 0 3.375 3.375 0 0 1-6.75 0ZM1.5 19.125a7.125 7.125 0 0 1 14.25 0v.003l-.001.119a.75.75 0 0 1-.363.63 13.067 13.067 0 0 1-6.761 1.873c-2.472 0-4.786-.684-6.76-1.873a.75.75 0 0 1-.364-.63l-.001-.122ZM17.25 19.128l-.001.144a2.25 2.25 0 0 1-.233.96 10.088 10.088 0 0 0 5.06-1.01.75.75 0 0 0 .42-.643 4.875 4.875 0 0 0-6.957-4.611 8.586 8.586 0 0 1 1.71 5.157v.003Z" />
+                    </svg>
+                    {{ item.bill.shared_from.split('@')[0] }}
+                  </span>
                 </div>
               </div>
 
@@ -1557,9 +1563,17 @@ async function onQrFileSelected(event: Event) {
             <!-- Actions -->
             <div class="flex items-center gap-1.5 px-3 pb-3 pt-1">
 
+              <!-- Read-only shared bills: show lock badge instead of action buttons -->
+              <div v-if="item.bill.shared_from && item.bill.shared_permission === 'read'" class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/[0.03] border border-white/[0.05] text-xs font-medium text-gray-600">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                </svg>
+                Μόνο ανάγνωση
+              </div>
+
               <!-- Primary: Mark Paid / Undo -->
               <button
-                v-if="item.bill.status !== 'paid'"
+                v-if="item.bill.status !== 'paid' && (!item.bill.shared_from || item.bill.shared_permission === 'write')"
                 @click="markPaid(item.bill.id)"
                 class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-all"
                 :class="item.bill.status === 'overdue'
@@ -1572,7 +1586,7 @@ async function onQrFileSelected(event: Event) {
                 {{ t('bills.mark_paid') }}
               </button>
               <button
-                v-else
+                v-else-if="(!item.bill.shared_from || item.bill.shared_permission === 'write')"
                 @click="markUnpaid(item.bill.id)"
                 class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-white/[0.04] text-gray-500 hover:text-amber-300 hover:bg-amber-500/10 text-xs font-semibold transition-all active:scale-[0.97]"
               >
@@ -1605,8 +1619,9 @@ async function onQrFileSelected(event: Event) {
                 </svg>
               </a>
 
-              <!-- ⋯ toggle -->
+              <!-- ⋯ toggle (hidden for read-only shared bills) -->
               <button
+                v-if="!item.bill.shared_from || item.bill.shared_permission === 'write'"
                 @click.stop="openActionMenuId = openActionMenuId === item.bill.id ? null : item.bill.id"
                 class="w-9 h-9 flex items-center justify-center rounded-xl transition-all shrink-0 active:scale-[0.93]"
                 :class="openActionMenuId === item.bill.id ? 'bg-white/[0.10] text-white' : 'bg-white/[0.04] text-gray-500 hover:text-white hover:bg-white/[0.08]'"

@@ -25,6 +25,9 @@ func Auth(authClient *auth.Client) gin.HandlerFunc {
 		}
 
 		c.Set("user_id", token.UID)
+		if email, ok := token.Claims["email"].(string); ok {
+			c.Set("user_email", email)
+		}
 		c.Next()
 	}
 }
