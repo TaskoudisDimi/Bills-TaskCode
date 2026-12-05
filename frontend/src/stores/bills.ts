@@ -18,6 +18,8 @@ export const useBillsStore = defineStore('bills', () => {
   const providerTemplates = ref<UserProviderTemplate[]>([])
   const dashboard = ref<DashboardSummary | null>(null)
   const loading = ref(false)
+  const billsHasMore = ref(false)
+  const billsNextCursor = ref<string | null>(null)
 
   async function fetchDashboard(month?: string) {
     const params = month ? `?month=${month}` : ''
@@ -28,11 +30,23 @@ export const useBillsStore = defineStore('bills', () => {
   async function fetchBills() {
     loading.value = true
     try {
-      const { data } = await api.get<Bill[]>('/bills')
-      bills.value = data
+      const res = await api.get<Bill[]>('/bills')
+      bills.value = res.data
+      billsHasMore.value = res.headers['x-has-more'] === 'true'
+      billsNextCursor.value = res.headers['x-next-cursor'] || null
     } finally {
       loading.value = false
     }
+  }
+
+  async function loadMoreBills() {
+    if (!billsHasMore.value || !billsNextCursor.value) return
+    const res = await api.get<Bill[]>('/bills', { params: { cursor: billsNextCursor.value } })
+    const existing = new Set(bills.value.map(b => b.id))
+    const newBills = res.data.filter(b => !existing.has(b.id))
+    bills.value = [...bills.value, ...newBills]
+    billsHasMore.value = res.headers['x-has-more'] === 'true'
+    billsNextCursor.value = res.headers['x-next-cursor'] || null
   }
 
   async function fetchAnalytics(year: string): Promise<AnalyticsSummary> {
@@ -211,7 +225,8 @@ export const useBillsStore = defineStore('bills', () => {
 
   return {
     bills, userProviders, providers, providerTemplates, dashboard, loading,
-    fetchDashboard, fetchBills, fetchAnalytics, createBill, updateBill, markPaid, markUnpaid, deleteBill, bulkDeleteBills, copyMonth,
+    billsHasMore, billsNextCursor,
+    fetchDashboard, fetchBills, loadMoreBills, fetchAnalytics, createBill, updateBill, markPaid, markUnpaid, deleteBill, bulkDeleteBills, copyMonth,
     fetchProviders, fetchUserProviders, addUserProvider, deleteUserProvider,
     fetchProviderTemplates, createProviderTemplate, deleteProviderTemplate,
     scanBill, parseEmail, scanEmails, registerNotificationToken, startRealtimeSync, stopRealtimeSync,

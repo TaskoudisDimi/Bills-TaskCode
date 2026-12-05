@@ -31,10 +31,37 @@ func (h *BillsHandler) ListBills(c *gin.Context) {
 	userID := c.MustGet("user_id").(string)
 	ctx := context.Background()
 
-	docs, err := h.bills(ctx).Where("user_id", "==", userID).OrderBy("due_date", firestore.Asc).Documents(ctx).GetAll()
+	// Pagination: ?limit=200&cursor=<RFC3339 due_date of last loaded bill>
+	const defaultLimit = 200
+	const maxLimit = 500
+	limit := defaultLimit
+	if l := c.Query("limit"); l != "" {
+		if n, err := strconv.Atoi(l); err == nil && n > 0 && n <= maxLimit {
+			limit = n
+		}
+	}
+
+	// Build query: newest bills first so users always see recent data
+	q := h.bills(ctx).
+		Where("user_id", "==", userID).
+		OrderBy("due_date", firestore.Desc).
+		Limit(limit + 1) // fetch one extra to detect hasMore
+
+	if cursorStr := c.Query("cursor"); cursorStr != "" {
+		if cursor, err := time.Parse(time.RFC3339, cursorStr); err == nil {
+			q = q.StartAfter(cursor)
+		}
+	}
+
+	docs, err := q.Documents(ctx).GetAll()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
+	}
+
+	hasMore := len(docs) > limit
+	if hasMore {
+		docs = docs[:limit]
 	}
 
 	bills := make([]models.Bill, 0, len(docs))
@@ -68,6 +95,12 @@ func (h *BillsHandler) ListBills(c *gin.Context) {
 	if hasBatch {
 		_, _ = batch.Commit(ctx)
 	}
+
+	if hasMore && len(bills) > 0 {
+		last := bills[len(bills)-1]
+		c.Header("X-Next-Cursor", last.DueDate.Format(time.RFC3339))
+	}
+	c.Header("X-Has-More", fmt.Sprintf("%t", hasMore))
 	c.JSON(http.StatusOK, bills)
 }
 

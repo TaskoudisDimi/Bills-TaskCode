@@ -56,6 +56,17 @@ const showAgentModal = ref(false)
 const openActionMenuId = ref<string | null>(null)
 function closeActionMenus() { openActionMenuId.value = null }
 
+const loadingMore = ref(false)
+async function loadMoreBills() {
+  if (loadingMore.value) return
+  loadingMore.value = true
+  try {
+    await store.loadMoreBills()
+  } finally {
+    loadingMore.value = false
+  }
+}
+
 // Feature 4: QR scan from image
 const qrScanInput = ref<HTMLInputElement | null>(null)
 const qrScanning = ref(false)
@@ -1598,6 +1609,24 @@ async function onQrFileSelected(event: Event) {
           </div>
 
         </template>
+      </div>
+
+      <!-- Load more older bills -->
+      <div v-if="store.billsHasMore" class="flex justify-center pt-2 pb-4">
+        <button
+          @click="loadMoreBills"
+          :disabled="loadingMore"
+          class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-sm text-gray-400 hover:text-gray-200 hover:bg-white/[0.07] transition-all disabled:opacity-50"
+        >
+          <svg v-if="loadingMore" class="w-4 h-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+          </svg>
+          <svg v-else xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          {{ loadingMore ? (locale === 'el' ? 'Φόρτωση…' : 'Loading…') : (locale === 'el' ? 'Φόρτωσε παλαιότερους' : 'Load older bills') }}
+        </button>
       </div>
 
     </template>
