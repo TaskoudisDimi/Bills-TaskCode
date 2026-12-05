@@ -226,7 +226,7 @@ async function deleteTemplate(id: string) {
               <p class="text-xs text-gray-400">{{ categoryLabel(up.provider?.category) }}</p>
               <p v-if="up.account_num" class="text-xs text-gray-400">{{ up.account_num }}</p>
               <p v-if="unpaidByProvider[up.id]" class="text-xs font-semibold text-orange-400 mt-0.5">
-                Χρωστάς: €{{ unpaidByProvider[up.id].toFixed(2) }}
+                Χρωστάς: €{{ (unpaidByProvider[up.id] ?? 0).toFixed(2) }}
               </p>
             </div>
           </div>
