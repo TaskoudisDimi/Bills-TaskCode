@@ -12,7 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, anthropicKey, schedulerSecret, nordigenSecretID, nordigenSecretKey, nordigenRedirectURL, resendAPIKey, resendFromEmail string) *gin.Engine {
+func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, anthropicKey, schedulerSecret, nordigenSecretID, nordigenSecretKey, nordigenRedirectURL, resendAPIKey, resendFromEmail, adminUIDs string) *gin.Engine {
 	r := gin.Default()
 
 	r.Use(cors.New(cors.Config{
@@ -39,8 +39,12 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	bankH := handlers.NewBankHandler(fs, nordigenSvc, nordigenRedirectURL)
 	membersH := handlers.NewMembersHandler(fs)
 	agentH := handlers.NewAgentHandler(fs, anthropicKey)
+	adminH := handlers.NewAdminHandler(fs)
 
 	authMW := middleware.Auth(authClient)
+	rateMW := middleware.RateLimit()
+	agentRateMW := middleware.AgentRateLimit()
+	adminMW := middleware.Admin(adminUIDs)
 
 	api := r.Group("/api")
 
@@ -51,7 +55,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	api.POST("/notify/send-reminders", notifyH.SendReminders)
 
 	protected := api.Group("/")
-	protected.Use(authMW)
+	protected.Use(authMW, rateMW)
 	{
 		protected.GET("/providers", providersH.ListProviders)
 		protected.GET("/user/providers", providersH.ListUserProviders)
@@ -84,13 +88,13 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.GET("/expenses", expensesH.List)
 		protected.POST("/expenses", expensesH.Create)
 		protected.PUT("/expenses/:id", expensesH.Update)
-			protected.PATCH("/expenses/:id/buy", expensesH.MarkBought)
+		protected.PATCH("/expenses/:id/buy", expensesH.MarkBought)
 		protected.DELETE("/expenses/:id", expensesH.Delete)
 
 		protected.GET("/income", incomeH.List)
 		protected.POST("/income", incomeH.Create)
 		protected.PUT("/income/:id", incomeH.Update)
-			protected.DELETE("/income/:id", incomeH.Delete)
+		protected.DELETE("/income/:id", incomeH.Delete)
 		protected.DELETE("/income", incomeH.BulkDelete)
 
 		protected.GET("/dashboard", billsH.Dashboard)
@@ -113,10 +117,24 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.PUT("/members/:id", membersH.Update)
 		protected.DELETE("/members/:id", membersH.Delete)
 
-		protected.POST("/agent/pay/:billId", agentH.Pay)
-		protected.POST("/agent/otp/:jobId", agentH.SubmitOTP)
-		protected.GET("/agent/credentials", agentH.GetCredentials)
-		protected.GET("/agent/jobs", agentH.ListJobs)
+		// Agent routes — stricter rate limit
+		agent := protected.Group("/agent")
+		agent.Use(agentRateMW)
+		{
+			agent.POST("/pay/:billId", agentH.Pay)
+			agent.POST("/otp/:jobId", agentH.SubmitOTP)
+			agent.GET("/credentials", agentH.GetCredentials)
+			agent.GET("/jobs", agentH.ListJobs)
+		}
+
+		// Admin routes — requires admin UID
+		admin := protected.Group("/admin")
+		admin.Use(adminMW)
+		{
+			admin.GET("/stats", adminH.GetStats)
+			admin.GET("/users", adminH.ListUsers)
+			admin.GET("/agent-jobs", adminH.ListAgentJobs)
+		}
 	}
 
 	return r

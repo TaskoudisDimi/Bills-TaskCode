@@ -7,6 +7,7 @@ type Config struct {
 	FirebaseProject     string
 	CredentialsFile     string
 	AnthropicAPIKey     string
+	GeminiAPIKey        string
 	SchedulerSecret     string
 	NordigenSecretID    string
 	NordigenSecretKey   string
@@ -15,6 +16,7 @@ type Config struct {
 	ResendFromEmail     string
 	AgentServiceURL     string
 	AgentSecret         string
+	AdminUIDs           string // comma-separated Firebase UIDs with admin access
 }
 
 func Load() *Config {
@@ -23,6 +25,7 @@ func Load() *Config {
 		FirebaseProject:     getEnv("FIREBASE_PROJECT_ID", "billcalculator-fb2dd"),
 		CredentialsFile:     getEnv("GOOGLE_APPLICATION_CREDENTIALS", ""),
 		AnthropicAPIKey:     getEnv("ANTHROPIC_API_KEY", ""),
+		GeminiAPIKey:        getEnv("GEMINI_API_KEY", ""),
 		SchedulerSecret:     getEnv("SCHEDULER_SECRET", ""),
 		NordigenSecretID:    getEnv("NORDIGEN_SECRET_ID", ""),
 		NordigenSecretKey:   getEnv("NORDIGEN_SECRET_KEY", ""),
@@ -31,6 +34,7 @@ func Load() *Config {
 		ResendFromEmail:     getEnv("RESEND_FROM_EMAIL", "reminders@billtracker.app"),
 		AgentServiceURL:     getEnv("AGENT_SERVICE_URL", ""),
 		AgentSecret:         getEnv("AGENT_SECRET", ""),
+		AdminUIDs:           getEnv("ADMIN_UIDS", ""),
 	}
 }
 

@@ -80,6 +80,12 @@ const overdueCount = computed(() => {
   return Array.isArray(bills) ? bills.filter(b => b.status === 'overdue').length : 0
 })
 
+const isAdmin = computed(() => {
+  const adminUIDs = (import.meta.env.VITE_ADMIN_UIDS as string | undefined) || ''
+  const uid = auth.user?.id
+  return !!uid && adminUIDs.split(',').map(s => s.trim()).includes(uid)
+})
+
 const mainNav = computed(() => [
   {
     name: 'dashboard',
@@ -125,6 +131,11 @@ const utilityNav = computed(() => [
     label: 'Ιστορικό AI',
     icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>`,
   },
+  ...(isAdmin.value ? [{
+    name: 'admin',
+    label: 'Admin',
+    icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/>`,
+  }] : []),
 ])
 
 const allNavForMobile = computed(() => mainNav.value)
