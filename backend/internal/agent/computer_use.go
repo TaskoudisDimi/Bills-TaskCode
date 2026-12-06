@@ -35,7 +35,7 @@ type StoredCookie struct {
 }
 
 const (
-	geminiModel   = "gemini-3.8-flash"
+	geminiModel   = "gemini-3.5-flash-lite"
 	maxIterations = 50
 	viewportW     = 1280
 	viewportH     = 800
@@ -619,7 +619,7 @@ type geminiContent struct {
 }
 
 // fallbackModels lists Gemini models to try in order when the primary is unavailable.
-var fallbackModels = []string{geminiModel, "gemini-3.7-flash", "gemini-3.5-flash"}
+var fallbackModels = []string{geminiModel}
 
 func callGemini(apiKey, system string, contents []geminiContent) (string, error) {
 	body := map[string]any{
