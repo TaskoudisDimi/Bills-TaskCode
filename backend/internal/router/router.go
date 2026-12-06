@@ -61,6 +61,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.GET("/providers", providersH.ListProviders)
 		protected.GET("/user/providers", providersH.ListUserProviders)
 		protected.POST("/user/providers", providersH.AddUserProvider)
+		protected.PUT("/user/providers/:id", providersH.UpdateUserProvider)
 		protected.DELETE("/user/providers/:id", providersH.DeleteUserProvider)
 
 		protected.GET("/user/provider-templates", templatesH.List)

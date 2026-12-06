@@ -125,6 +125,14 @@ export const useBillsStore = defineStore('bills', () => {
     return data
   }
 
+  async function updateUserProvider(id: string, payload: { nickname?: string; account_num?: string; payment_url?: string }) {
+    const { data } = await api.put<UserProvider>(`/user/providers/${id}`, payload)
+    const arr = safeArr<UserProvider>(userProviders)
+    const idx = arr.findIndex(p => p.id === id)
+    userProviders.value = idx !== -1 ? arr.map((p, i) => i === idx ? data : p) : arr
+    return data
+  }
+
   async function deleteUserProvider(id: string) {
     await api.delete(`/user/providers/${id}`)
     userProviders.value = safeArr<UserProvider>(userProviders).filter(p => p.id !== id)
@@ -246,7 +254,7 @@ export const useBillsStore = defineStore('bills', () => {
     bills, userProviders, providers, providerTemplates, dashboard, loading,
     billsHasMore, billsNextCursor,
     fetchDashboard, fetchBills, loadMoreBills, fetchAnalytics, createBill, updateBill, markPaid, markUnpaid, deleteBill, bulkDeleteBills, copyMonth,
-    fetchProviders, fetchUserProviders, addUserProvider, deleteUserProvider,
+    fetchProviders, fetchUserProviders, addUserProvider, updateUserProvider, deleteUserProvider,
     fetchProviderTemplates, createProviderTemplate, deleteProviderTemplate,
     scanBill, parseEmail, scanEmails, registerNotificationToken, startRealtimeSync, stopRealtimeSync,
     fetchShares, generateInvite, acceptInvite, revokeShare,

@@ -172,6 +172,61 @@ func (h *ProvidersHandler) AddUserProvider(c *gin.Context) {
 	c.JSON(http.StatusCreated, up)
 }
 
+func (h *ProvidersHandler) UpdateUserProvider(c *gin.Context) {
+	userID := c.MustGet("user_id").(string)
+	id := c.Param("id")
+	ctx := context.Background()
+
+	doc, err := h.fs.Collection("userProviders").Doc(id).Get(ctx)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	var up models.UserProvider
+	doc.DataTo(&up)
+	if up.UserID != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+
+	var req struct {
+		Nickname   *string `json:"nickname"`
+		AccountNum *string `json:"account_num"`
+		PaymentURL *string `json:"payment_url"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	updates := []firestore.Update{}
+	if req.Nickname != nil {
+		up.Nickname = *req.Nickname
+		updates = append(updates, firestore.Update{Path: "nickname", Value: *req.Nickname})
+	}
+	if req.AccountNum != nil {
+		up.AccountNum = *req.AccountNum
+		updates = append(updates, firestore.Update{Path: "account_num", Value: *req.AccountNum})
+	}
+	if req.PaymentURL != nil {
+		up.Provider.PaymentURL = *req.PaymentURL
+		updates = append(updates, firestore.Update{Path: "provider.payment_url", Value: *req.PaymentURL})
+	}
+
+	if len(updates) > 0 {
+		if _, err := h.fs.Collection("userProviders").Doc(id).Update(ctx, updates); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not update provider"})
+			return
+		}
+	}
+	up.ID = id
+	c.JSON(http.StatusOK, up)
+}
+
 func (h *ProvidersHandler) DeleteUserProvider(c *gin.Context) {
 	userID := c.MustGet("user_id").(string)
 	id := c.Param("id")

@@ -160,6 +160,34 @@ async function saveTemplate() {
   }
 }
 
+const editingProviderId = ref<string | null>(null)
+const editForm = ref({ nickname: '', account_num: '', payment_url: '' })
+const editSaving = ref(false)
+
+function openEditProvider(up: { id: string; nickname: string; account_num: string; provider?: { payment_url?: string } }) {
+  editingProviderId.value = up.id
+  editForm.value = {
+    nickname: up.nickname || '',
+    account_num: up.account_num || '',
+    payment_url: up.provider?.payment_url || '',
+  }
+}
+
+async function saveEditProvider() {
+  if (!editingProviderId.value) return
+  editSaving.value = true
+  try {
+    await store.updateUserProvider(editingProviderId.value, {
+      nickname: editForm.value.nickname || undefined,
+      account_num: editForm.value.account_num || undefined,
+      payment_url: editForm.value.payment_url,
+    })
+    editingProviderId.value = null
+  } finally {
+    editSaving.value = false
+  }
+}
+
 async function removeProvider(id: string) {
   const msg = locale.value === 'en'
     ? 'Provider will be removed. This cannot be undone.'
@@ -212,30 +240,91 @@ async function deleteTemplate(id: string) {
         <div
           v-for="up in store.userProviders"
           :key="up.id"
-          class="bg-white/[0.04] rounded-xl border border-white/[0.08] p-4 flex items-center justify-between"
+          class="bg-white/[0.04] rounded-xl border border-white/[0.08] overflow-hidden"
         >
-          <div class="flex items-center gap-3">
-            <div
-              class="w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold"
-              :style="{ backgroundColor: up.provider?.color }"
-            >
-              {{ (up.nickname || up.provider?.name || '?').charAt(0).toUpperCase() }}
+          <!-- Main row -->
+          <div class="p-4 flex items-center justify-between">
+            <div class="flex items-center gap-3 min-w-0">
+              <div
+                class="w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0"
+                :style="{ backgroundColor: up.provider?.color }"
+              >
+                {{ (up.nickname || up.provider?.name || '?').charAt(0).toUpperCase() }}
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-gray-50">{{ up.nickname || up.provider?.name }}</p>
+                <p class="text-xs text-gray-400">{{ categoryLabel(up.provider?.category) }}</p>
+                <p v-if="up.account_num" class="text-xs text-gray-500">{{ up.account_num }}</p>
+                <p v-if="up.provider?.payment_url" class="text-xs text-blue-400 truncate max-w-[180px]">{{ up.provider.payment_url }}</p>
+                <p v-if="unpaidByProvider[up.id]" class="text-xs font-semibold text-orange-400 mt-0.5">
+                  Χρωστάς: €{{ (unpaidByProvider[up.id] ?? 0).toFixed(2) }}
+                </p>
+              </div>
             </div>
-            <div>
-              <p class="text-sm font-semibold text-gray-50">{{ up.nickname || up.provider?.name }}</p>
-              <p class="text-xs text-gray-400">{{ categoryLabel(up.provider?.category) }}</p>
-              <p v-if="up.account_num" class="text-xs text-gray-400">{{ up.account_num }}</p>
-              <p v-if="unpaidByProvider[up.id]" class="text-xs font-semibold text-orange-400 mt-0.5">
-                Χρωστάς: €{{ (unpaidByProvider[up.id] ?? 0).toFixed(2) }}
-              </p>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                @click="editingProviderId === up.id ? editingProviderId = null : openEditProvider(up)"
+                class="p-1.5 rounded-lg transition-colors"
+                :class="editingProviderId === up.id ? 'bg-violet-600/20 text-violet-400' : 'text-gray-500 hover:text-gray-200 hover:bg-white/[0.06]'"
+                title="Επεξεργασία"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" />
+                </svg>
+              </button>
+              <button
+                @click="removeProvider(up.id)"
+                class="p-1.5 rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                title="Αφαίρεση"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
           </div>
-          <button
-            @click="removeProvider(up.id)"
-            class="text-gray-300 hover:text-red-400 transition-colors text-lg leading-none"
-          >
-            ✕
-          </button>
+
+          <!-- Inline edit form -->
+          <div v-if="editingProviderId === up.id" class="border-t border-white/[0.06] px-4 py-3 space-y-2.5 bg-white/[0.02]">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Ψευδώνυμο</label>
+                <input
+                  v-model="editForm.nickname"
+                  type="text"
+                  :placeholder="up.provider?.name"
+                  class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                />
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Αριθμός λογαριασμού</label>
+                <input
+                  v-model="editForm.account_num"
+                  type="text"
+                  placeholder="π.χ. 123456789"
+                  class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">URL Πληρωμής</label>
+              <input
+                v-model="editForm.payment_url"
+                type="url"
+                placeholder="https://www.provider.gr/pay"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-violet-500"
+              />
+              <p class="text-[10px] text-gray-600 mt-1">Αντικαθιστά το default URL του παρόχου για όλους τους λογαριασμούς σου.</p>
+            </div>
+            <div class="flex gap-2 justify-end">
+              <button @click="editingProviderId = null" class="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-gray-200 transition-colors">Ακύρωση</button>
+              <button
+                @click="saveEditProvider"
+                :disabled="editSaving"
+                class="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+              >{{ editSaving ? '…' : 'Αποθήκευση' }}</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
