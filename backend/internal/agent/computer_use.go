@@ -162,8 +162,14 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 			if aiErr == nil {
 				break
 			}
-			if !strings.Contains(aiErr.Error(), "503") && !strings.Contains(aiErr.Error(), "429") {
-				break // hard error, no point retrying
+			errStr := aiErr.Error()
+			isRetryable := strings.Contains(errStr, "503") ||
+				strings.Contains(errStr, "429") ||
+				strings.Contains(errStr, "timeout") ||
+				strings.Contains(errStr, "deadline") ||
+				strings.Contains(errStr, "Client.Timeout")
+			if !isRetryable {
+				break
 			}
 		}
 		if aiErr != nil {
@@ -258,6 +264,25 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		ss, err = executeAction(chromeCtx, action)
 		if err != nil {
 			emit("info", "Action error: "+err.Error())
+		}
+
+		// Trim old screenshots from history to keep payload small.
+		// Keep only the last 3 user turns with images; older ones become text-only.
+		if len(history) > 6 {
+			for j := range history {
+				if history[j].Role == "user" {
+					newParts := make([]geminiPart, 0, len(history[j].Parts))
+					for _, p := range history[j].Parts {
+						if p.InlineData != nil {
+							newParts = append(newParts, geminiPart{Text: "[screenshot αφαιρέθηκε για εξοικονόμηση χώρου]"})
+						} else {
+							newParts = append(newParts, p)
+						}
+					}
+					history[j].Parts = newParts
+					break
+				}
+			}
 		}
 
 		// Add result to history
@@ -640,7 +665,7 @@ func doGeminiCall(apiKey, model string, jsonBody []byte) (string, error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 60 * time.Second}
+	client := &http.Client{Timeout: 90 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
