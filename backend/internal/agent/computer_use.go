@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
+	_ "image/png"
 	"io"
 	"net/http"
 	"os"
@@ -66,7 +69,6 @@ type JobConfig struct {
 	CardHolder    string
 	OTPCh         chan string
 	StoredCookies []StoredCookie
-	AnthropicKey  string
 }
 
 // RunLoop runs the browser automation + Gemini Vision loop.
@@ -130,7 +132,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		Role: "user",
 		Parts: []geminiPart{
 			{Text: "Ξεκίνα την πληρωμή. Τρέχουσα σελίδα:"},
-			{InlineData: &geminiInlineData{MimeType: "image/png", Data: ss}},
+			{InlineData: &geminiInlineData{MimeType: "image/jpeg", Data: ss}},
 		},
 	})
 
@@ -156,7 +158,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 					return
 				}
 			}
-			respText, aiErr = callAI(cfg.APIKey, cfg.AnthropicKey, systemPrompt, history)
+			respText, aiErr = callAI(cfg.APIKey, systemPrompt, history)
 			if aiErr == nil {
 				break
 			}
@@ -263,7 +265,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 			Role: "user",
 			Parts: []geminiPart{
 				{Text: fmt.Sprintf("Εκτέλεσα: %s. Νέα σελίδα:", describeAction(action))},
-				{InlineData: &geminiInlineData{MimeType: "image/png", Data: ss}},
+				{InlineData: &geminiInlineData{MimeType: "image/jpeg", Data: ss}},
 			},
 		})
 	}
@@ -398,6 +400,15 @@ func takeScreenshot(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Compress PNG → JPEG to reduce payload size (helps avoid Gemini 503s)
+	img, _, decodeErr := image.Decode(bytes.NewReader(buf))
+	if decodeErr == nil {
+		var jpegBuf bytes.Buffer
+		if encErr := jpeg.Encode(&jpegBuf, img, &jpeg.Options{Quality: 75}); encErr == nil {
+			return base64.StdEncoding.EncodeToString(jpegBuf.Bytes()), nil
+		}
+	}
+	// Fallback to raw PNG if JPEG encoding fails
 	return base64.StdEncoding.EncodeToString(buf), nil
 }
 
@@ -559,113 +570,10 @@ func describeAction(input map[string]any) string {
 	return action
 }
 
-// ── AI dispatch: Gemini first, Claude fallback ────────────────────────────────
+// ── AI dispatch ───────────────────────────────────────────────────────────────
 
-func callAI(geminiKey, anthropicKey, system string, history []geminiContent) (string, error) {
-	text, err := callGemini(geminiKey, system, history)
-	if err == nil {
-		return text, nil
-	}
-	// Fall back to Claude when Gemini is unavailable and we have an Anthropic key
-	if anthropicKey != "" {
-		return callClaude(anthropicKey, system, history)
-	}
-	return "", err
-}
-
-type claudeMsg struct {
-	Role    string `json:"role"`
-	Content []any  `json:"content"`
-}
-
-type claudeTextBlock struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}
-
-type claudeImageBlock struct {
-	Type   string            `json:"type"`
-	Source claudeImageSource `json:"source"`
-}
-
-type claudeImageSource struct {
-	Type      string `json:"type"`
-	MediaType string `json:"media_type"`
-	Data      string `json:"data"`
-}
-
-func callClaude(apiKey, system string, history []geminiContent) (string, error) {
-	messages := make([]claudeMsg, 0, len(history))
-	for _, h := range history {
-		role := h.Role
-		if role == "model" {
-			role = "assistant"
-		}
-		content := make([]any, 0, len(h.Parts))
-		for _, p := range h.Parts {
-			if p.InlineData != nil {
-				content = append(content, claudeImageBlock{
-					Type: "image",
-					Source: claudeImageSource{
-						Type:      "base64",
-						MediaType: p.InlineData.MimeType,
-						Data:      p.InlineData.Data,
-					},
-				})
-			} else if p.Text != "" {
-				content = append(content, claudeTextBlock{Type: "text", Text: p.Text})
-			}
-		}
-		if len(content) > 0 {
-			messages = append(messages, claudeMsg{Role: role, Content: content})
-		}
-	}
-
-	body := map[string]any{
-		"model":      "claude-opus-4-5",
-		"max_tokens": 2048,
-		"system":     system,
-		"messages":   messages,
-	}
-	jsonBody, err := json.Marshal(body)
-	if err != nil {
-		return "", err
-	}
-
-	req, err := http.NewRequest("POST", "https://api.anthropic.com/v1/messages", bytes.NewReader(jsonBody))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
-
-	client := &http.Client{Timeout: 60 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	b, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("Claude API %d: %s", resp.StatusCode, string(b))
-	}
-
-	var result struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal(b, &result); err != nil {
-		return "", err
-	}
-	var sb strings.Builder
-	for _, c := range result.Content {
-		sb.WriteString(c.Text)
-	}
-	return sb.String(), nil
+func callAI(geminiKey, system string, history []geminiContent) (string, error) {
+	return callGemini(geminiKey, system, history)
 }
 
 // ── Gemini API ────────────────────────────────────────────────────────────────
@@ -732,7 +640,7 @@ func doGeminiCall(apiKey, model string, jsonBody []byte) (string, error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 60 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err

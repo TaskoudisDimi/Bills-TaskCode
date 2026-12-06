@@ -38,7 +38,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	settingsH := handlers.NewSettingsHandler(fs)
 	bankH := handlers.NewBankHandler(fs, nordigenSvc, nordigenRedirectURL)
 	membersH := handlers.NewMembersHandler(fs)
-	agentH := handlers.NewAgentHandler(fs, anthropicKey, app)
+	agentH := handlers.NewAgentHandler(fs, app)
 	adminH := handlers.NewAdminHandler(fs)
 	sharingH := handlers.NewSharingHandler(fs)
 
