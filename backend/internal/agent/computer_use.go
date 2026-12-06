@@ -14,8 +14,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 )
+
+// StoredCookie is a serialisable browser cookie for session reuse.
+type StoredCookie struct {
+	Name     string  `json:"name"`
+	Value    string  `json:"value"`
+	Domain   string  `json:"domain"`
+	Path     string  `json:"path"`
+	Expires  float64 `json:"expires"`
+	HTTPOnly bool    `json:"http_only"`
+	Secure   bool    `json:"secure"`
+	SameSite string  `json:"same_site"`
+}
 
 const (
 	geminiModel   = "gemini-3.8-flash"
@@ -26,11 +40,12 @@ const (
 
 // Event is a progress update streamed back to the frontend.
 type Event struct {
-	Type    string `json:"type"`
-	JobID   string `json:"job_id,omitempty"`
-	Message string `json:"message,omitempty"`
-	Action  string `json:"action,omitempty"`
-	Ref     string `json:"reference,omitempty"`
+	Type    string         `json:"type"`
+	JobID   string         `json:"job_id,omitempty"`
+	Message string         `json:"message,omitempty"`
+	Action  string         `json:"action,omitempty"`
+	Ref     string         `json:"reference,omitempty"`
+	Cookies []StoredCookie `json:"cookies,omitempty"`
 }
 
 // JobConfig holds everything the agent needs for a payment.
@@ -50,6 +65,7 @@ type JobConfig struct {
 	CardCVV       string
 	CardHolder    string
 	OTPCh         chan string
+	StoredCookies []StoredCookie
 }
 
 // RunLoop runs the browser automation + Gemini Vision loop.
@@ -78,6 +94,13 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 
 	chromeCtx, cancelChrome := chromedp.NewContext(allocCtx)
 	defer cancelChrome()
+
+	// Inject stored session cookies before navigation
+	if len(cfg.StoredCookies) > 0 {
+		if err := injectCookies(chromeCtx, cfg.StoredCookies); err == nil {
+			emit("info", "Φορτώνω αποθηκευμένη session...")
+		}
+	}
 
 	startURL := cfg.StartURL
 	if startURL == "" {
@@ -176,11 +199,17 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		if strings.Contains(respText, "PAYMENT_COMPLETE") {
 			ref := strings.TrimSpace(strings.SplitN(respText, "PAYMENT_COMPLETE", 2)[1])
 			ref = strings.SplitN(ref, "\n", 2)[0]
+			// Extract and emit session cookies for future reuse
+			if cookies, err := extractCookies(chromeCtx); err == nil && len(cookies) > 0 {
+				out <- Event{Type: "cookies", JobID: cfg.JobID, Cookies: cookies}
+			}
 			out <- Event{Type: "success", JobID: cfg.JobID, Message: "Η πληρωμή ολοκληρώθηκε! ✓", Ref: strings.TrimSpace(ref)}
 			return
 		}
 		if strings.Contains(respText, "CAPTCHA_BLOCKED") {
-			emit("error", "CAPTCHA εντοπίστηκε — αδύνατη η αυτόματη πληρωμή.")
+			out <- Event{Type: "captcha_required", JobID: cfg.JobID,
+				Message: "CAPTCHA εντοπίστηκε — απαιτείται χειροκίνητη σύνδεση.",
+				Ref:     startURL}
 			return
 		}
 		if strings.Contains(respText, "AMOUNT_MISMATCH") {
@@ -273,18 +302,19 @@ func buildSystemPrompt(cfg JobConfig) string {
 %s
 ΟΔΗΓΙΕΣ ΠΛΗΡΩΜΗΣ:
 1. Πλοήγησε στη σελίδα πληρωμής του παρόχου.
-2. Συνδέσου αν χρειάζεται με τους παρεχόμενους κωδικούς.
-3. Βρες την ενότητα πληρωμής λογαριασμού. Ψάξε για το ποσό %.2f€ ή τον κωδικό RF.
-4. Αν χρειαστεί OTP via SMS για login ή πληρωμή, πες ακριβώς: "OTP_REQUIRED" και περίμενε.
-5. Αν χρειάζεσαι οποιαδήποτε άλλη πληροφορία από τον χρήστη (π.χ. αριθμός κινητού, PIN, κωδικός), πες:
+2. ΠΡΩΤΑ ψάξε αν υπάρχει επιλογή χωρίς login: "πληρωμή ως επισκέπτης", "guest payment", ή εισαγωγή RF κωδικού/αριθμού λογαριασμού. Αν υπάρχει, χρησιμοποίησε αυτή αντί για login.
+3. Αν απαιτείται login, συνδέσου με τους παρεχόμενους κωδικούς.
+4. Βρες την ενότητα πληρωμής λογαριασμού. Ψάξε για το ποσό %.2f€ ή τον κωδικό RF.
+5. Αν χρειαστεί OTP via SMS για login ή πληρωμή, πες ακριβώς: "OTP_REQUIRED" και περίμενε.
+6. Αν χρειάζεσαι οποιαδήποτε άλλη πληροφορία από τον χρήστη (π.χ. αριθμός κινητού, PIN, κωδικός), πες:
    "USER_INPUT_REQUIRED: [ερώτηση προς τον χρήστη]"
-6. Εισάγαγε τα στοιχεία κάρτας όταν ζητηθούν.
-7. Ολοκλήρωσε. Μόλις τελειώσει, πες: "PAYMENT_COMPLETE" και τον αριθμό επιβεβαίωσης.
+7. Εισάγαγε τα στοιχεία κάρτας όταν ζητηθούν.
+8. Ολοκλήρωσε. Μόλις τελειώσει, πες: "PAYMENT_COMPLETE" και τον αριθμό επιβεβαίωσης.
 
 ΚΑΝΟΝΕΣ:
 - Πλήρωσε ΜΟΝΟ το ακριβές ποσό: %.2f EUR
 - ΜΗΝ αποδεχτείς επιπλέον χρεώσεις
-- Αν δεις CAPTCHA αδύνατο να λύσεις, πες: "CAPTCHA_BLOCKED"
+- Αν απαιτείται login ΚΑΙ υπάρχει CAPTCHA αδύνατο να λύσεις ΚΑΙ ΔΕΝ υπάρχει guest payment option, πες: "CAPTCHA_BLOCKED"
 - Αν ποσό ΔΕΝ ταιριάζει, πες: "AMOUNT_MISMATCH: [ποσό που εμφανίζεται]"
 - Αν η κάρτα απορριφθεί, πες: "CARD_DECLINED: [λόγος]"
 
@@ -404,6 +434,66 @@ func executeAction(ctx context.Context, input map[string]any) (string, error) {
 		return "", ssErr
 	}
 	return ss, nil
+}
+
+// extractCookies captures browser cookies for the current page from the chromedp session.
+func extractCookies(ctx context.Context) ([]StoredCookie, error) {
+	result, err := chromedp.Run(ctx, chromedp.Action[network.GetCookiesResult](
+		func(ctx context.Context, t *chromedp.Target) (network.GetCookiesResult, error) {
+			return cdp.Call(ctx, t, network.GetCookies, network.GetCookiesParams{})
+		},
+	))
+	if err != nil {
+		return nil, err
+	}
+	now := float64(time.Now().Unix())
+	out := make([]StoredCookie, 0, len(result.Cookies))
+	for _, c := range result.Cookies {
+		if c.Expires > 0 && c.Expires < now {
+			continue
+		}
+		out = append(out, StoredCookie{
+			Name:     c.Name,
+			Value:    c.Value,
+			Domain:   c.Domain,
+			Path:     c.Path,
+			Expires:  c.Expires,
+			HTTPOnly: c.HTTPOnly,
+			Secure:   c.Secure,
+			SameSite: string(c.SameSite),
+		})
+	}
+	return out, nil
+}
+
+// injectCookies loads stored cookies into the current chromedp session.
+func injectCookies(ctx context.Context, cookies []StoredCookie) error {
+	now := float64(time.Now().Unix())
+	params := make([]*network.CookieParam, 0, len(cookies))
+	for _, c := range cookies {
+		if c.Expires > 0 && c.Expires < now {
+			continue
+		}
+		params = append(params, &network.CookieParam{
+			Name:     c.Name,
+			Value:    c.Value,
+			Domain:   c.Domain,
+			Path:     c.Path,
+			HTTPOnly: c.HTTPOnly,
+			Secure:   c.Secure,
+			SameSite: network.CookieSameSite(c.SameSite),
+			Expires:  cdp.TimeSinceEpoch(c.Expires),
+		})
+	}
+	if len(params) == 0 {
+		return nil
+	}
+	_, err := chromedp.Run(ctx, chromedp.Action[cdp.Empty](
+		func(ctx context.Context, t *chromedp.Target) (cdp.Empty, error) {
+			return cdp.Call(ctx, t, network.SetCookies, network.SetCookiesParams{Cookies: params})
+		},
+	))
+	return err
 }
 
 func toFloat(v any) float64 {

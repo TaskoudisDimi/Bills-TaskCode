@@ -233,6 +233,43 @@
               </div>
             </template>
 
+            <!-- CAPTCHA phase -->
+            <template v-else-if="phase === 'captcha'">
+              <div v-if="eventLog.length > 0" class="space-y-1.5 max-h-32 overflow-y-auto pr-1 mb-3 pb-3 border-b border-white/[0.06]">
+                <p class="text-[10px] font-bold text-gray-600 uppercase tracking-widest mb-1">Τι έκανε ο agent</p>
+                <div v-for="(ev, i) in eventLog" :key="i" class="flex items-start gap-2 text-xs">
+                  <span class="shrink-0">{{ eventIcon(ev.type) }}</span>
+                  <span :class="eventColor(ev.type)" class="leading-snug">{{ ev.message }}</span>
+                </div>
+              </div>
+              <div class="text-center py-2">
+                <div class="w-14 h-14 rounded-full bg-orange-500/15 border border-orange-500/30 flex items-center justify-center mx-auto mb-3">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-7 h-7 text-orange-400">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                  </svg>
+                </div>
+                <p class="text-base font-bold text-white mb-1">CAPTCHA — Χειροκίνητη σύνδεση</p>
+                <p class="text-xs text-gray-400 max-w-xs mx-auto mb-4">
+                  Ο πάροχος έχει CAPTCHA που δεν μπορεί να παρακαμφθεί αυτόματα. Συνδέσου χειροκίνητα μια φορά — η επόμενη πληρωμή θα γίνει αυτόματα.
+                </p>
+                <div class="flex flex-col gap-2 items-center">
+                  <a
+                    v-if="captchaURL"
+                    :href="captchaURL"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="w-full max-w-xs px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm transition-colors text-center"
+                  >
+                    Άνοιξε σελίδα πληρωμής →
+                  </a>
+                  <button @click="resetToSetup" class="w-full max-w-xs px-5 py-2.5 rounded-xl border border-white/[0.1] text-gray-300 font-semibold text-sm hover:bg-white/[0.05] transition-colors">
+                    Ξαναπροσπάθησε μετά τη σύνδεση
+                  </button>
+                  <button @click="close" class="text-xs text-gray-600 hover:text-gray-400 transition-colors pt-1">Κλείσιμο</button>
+                </div>
+              </div>
+            </template>
+
             <template v-else-if="phase === 'error'">
               <!-- Event log (what the agent did before failing) -->
               <div v-if="eventLog.length > 0" class="space-y-1.5 max-h-40 overflow-y-auto pr-1 mb-3 pb-3 border-b border-white/[0.06]">
@@ -296,7 +333,7 @@ function formatDate(d: string): string {
   return new Date(d).toLocaleDateString('el-GR', { day: 'numeric', month: 'short' })
 }
 
-type Phase = 'pick_bill' | 'setup' | 'running' | 'otp' | 'success' | 'error'
+type Phase = 'pick_bill' | 'setup' | 'running' | 'otp' | 'success' | 'error' | 'captcha'
 type CardSummary = { id: string; nickname: string; last_four: string; card_type: string; color: string; has_secure_details: boolean; is_default: boolean }
 
 const phase = ref<Phase>('setup')
@@ -313,6 +350,7 @@ const isRunning = computed(() => phase.value === 'running' || phase.value === 'o
 const inputPrompt = ref('Εισάγετε τον OTP που λάβατε στο κινητό σας.')
 const eventLogEl = ref<HTMLElement | null>(null)
 const selectedCard = computed(() => cards.value.find(c => c.id === selectedCardId.value) ?? null)
+const captchaURL = ref('')
 
 const payAmount = ref<number>(0)
 const internalBill = ref<Bill | null>(null)
@@ -501,6 +539,12 @@ function handleAgentEvent(event: Record<string, any>) {
     errorMessage.value = message || 'Άγνωστο σφάλμα'
   }
 
+  if (type === 'captcha_required') {
+    phase.value = 'captcha'
+    captchaURL.value = event.reference || ''
+    pushEvent('captcha_required', message || 'CAPTCHA εντοπίστηκε')
+  }
+
   if (type === 'done' && phase.value === 'running') {
     phase.value = 'error'
     errorMessage.value = 'Ο agent τερμάτισε χωρίς επιβεβαίωση.'
@@ -526,6 +570,7 @@ function eventIcon(type: string): string {
     action: '👆',
     otp_required: '📱',
     otp_received: '✅',
+    captcha_required: '🤖',
     info: 'ℹ️',
     success: '✅',
     error: '❌',
@@ -537,6 +582,7 @@ function eventColor(type: string): string {
   if (type === 'success') return 'text-emerald-400'
   if (type === 'error') return 'text-red-400'
   if (type === 'otp_required') return 'text-amber-400'
+  if (type === 'captcha_required') return 'text-orange-400'
   if (type === 'agent_message') return 'text-violet-300'
   return 'text-gray-400'
 }

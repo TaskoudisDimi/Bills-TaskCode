@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"cloud.google.com/go/firestore"
+	firebasesdk "firebase.google.com/go/v4"
+	"firebase.google.com/go/v4/messaging"
 	"github.com/dimitris-taskou/cost-calculator/internal/agent"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -19,9 +22,10 @@ type AgentHandler struct {
 	fs        *firestore.Client
 	aiKey     string // Gemini API key
 	encKey    []byte // 32-byte AES key for card decryption
+	app       *firebasesdk.App
 }
 
-func NewAgentHandler(fs *firestore.Client, _ string) *AgentHandler {
+func NewAgentHandler(fs *firestore.Client, _ string, app *firebasesdk.App) *AgentHandler {
 	var encKey []byte
 	if k := os.Getenv("CARD_ENCRYPTION_KEY"); len(k) == 32 {
 		encKey = []byte(k)
@@ -31,7 +35,78 @@ func NewAgentHandler(fs *firestore.Client, _ string) *AgentHandler {
 		fs:     fs,
 		aiKey:  aiKey,
 		encKey: encKey,
+		app:    app,
 	}
+}
+
+func normProvider(name string) string {
+	return strings.ToLower(strings.Join(strings.Fields(name), "_"))
+}
+
+func (h *AgentHandler) loadCookies(ctx context.Context, userID, provider string) []agent.StoredCookie {
+	docID := userID + "_" + normProvider(provider)
+	doc, err := h.fs.Collection("agentCookies").Doc(docID).Get(ctx)
+	if err != nil || !doc.Exists() {
+		return nil
+	}
+	data := doc.Data()
+	raw, _ := data["cookies"].(string)
+	if raw == "" {
+		return nil
+	}
+	var cookies []agent.StoredCookie
+	if json.Unmarshal([]byte(raw), &cookies) != nil {
+		return nil
+	}
+	return cookies
+}
+
+func (h *AgentHandler) saveCookies(ctx context.Context, userID, provider string, cookies []agent.StoredCookie) {
+	if len(cookies) == 0 {
+		return
+	}
+	raw, err := json.Marshal(cookies)
+	if err != nil {
+		return
+	}
+	docID := userID + "_" + normProvider(provider)
+	_, _ = h.fs.Collection("agentCookies").Doc(docID).Set(ctx, map[string]any{
+		"user_id":  userID,
+		"provider": provider,
+		"cookies":  string(raw),
+		"saved_at": time.Now(),
+	})
+}
+
+func (h *AgentHandler) sendPushToUser(ctx context.Context, userID, title, body string) {
+	if h.app == nil {
+		return
+	}
+	tokenDoc, err := h.fs.Collection("fcmTokens").Doc(userID).Get(ctx)
+	if err != nil {
+		return
+	}
+	var td struct {
+		Token string `firestore:"token"`
+	}
+	if tokenDoc.DataTo(&td) != nil || td.Token == "" {
+		return
+	}
+	msgClient, err := h.app.Messaging(ctx)
+	if err != nil {
+		return
+	}
+	_, _ = msgClient.Send(ctx, &messaging.Message{
+		Token: td.Token,
+		Notification: &messaging.Notification{
+			Title: title,
+			Body:  body,
+		},
+		Data: map[string]string{"type": "captcha_required"},
+		Webpush: &messaging.WebpushConfig{
+			Notification: &messaging.WebpushNotification{Icon: "/favicon.png"},
+		},
+	})
 }
 
 type agentStartRequest struct {
@@ -141,21 +216,24 @@ func (h *AgentHandler) Pay(c *gin.Context) {
 		finalAmount = req.Amount
 	}
 
+	storedCookies := h.loadCookies(ctx, userID, providerName)
+
 	cfg := agent.JobConfig{
-		JobID:        jobID,
-		APIKey:       h.aiKey,
-		ProviderName: providerName,
-		Amount:       finalAmount,
-		PaymentCode:  bill.PaymentCode,
-		PaymentURL:   paymentURL,
-		CredLabel:    credLabel,
-		CredUser:     credUser,
-		CredPass:     credPass,
-		CardNumber:   cardNum,
-		CardExpiry:   cardExpiry,
-		CardCVV:      cardCVV,
-		CardHolder:   cardHolder,
-		OTPCh:        otpCh,
+		JobID:         jobID,
+		APIKey:        h.aiKey,
+		ProviderName:  providerName,
+		Amount:        finalAmount,
+		PaymentCode:   bill.PaymentCode,
+		PaymentURL:    paymentURL,
+		CredLabel:     credLabel,
+		CredUser:      credUser,
+		CredPass:      credPass,
+		CardNumber:    cardNum,
+		CardExpiry:    cardExpiry,
+		CardCVV:       cardCVV,
+		CardHolder:    cardHolder,
+		OTPCh:         otpCh,
+		StoredCookies: storedCookies,
 	}
 
 	now := time.Now()
@@ -193,11 +271,17 @@ func (h *AgentHandler) Pay(c *gin.Context) {
 	finalStatus := "error"
 
 	for ev := range out {
+		// Intercept cookie events — store in Firestore, never forward to SSE
+		if ev.Type == "cookies" {
+			go h.saveCookies(context.Background(), userID, providerName, ev.Cookies)
+			continue
+		}
+
 		b, _ := json.Marshal(ev)
 		fmt.Fprintf(c.Writer, "data: %s\n\n", b)
 		c.Writer.Flush()
 
-		if ev.Message != "" || ev.Type == "success" || ev.Type == "error" {
+		if ev.Message != "" || ev.Type == "success" || ev.Type == "error" || ev.Type == "captcha_required" {
 			collectedEvents = append(collectedEvents, map[string]any{
 				"type":    ev.Type,
 				"message": ev.Message,
@@ -207,6 +291,12 @@ func (h *AgentHandler) Pay(c *gin.Context) {
 		}
 		if ev.Type == "success" {
 			finalStatus = "success"
+		}
+		if ev.Type == "captcha_required" {
+			finalStatus = "captcha"
+			go h.sendPushToUser(context.Background(), userID,
+				"Απαιτείται χειροκίνητη σύνδεση",
+				fmt.Sprintf("CAPTCHA εντοπίστηκε για %s. Ανοίξτε την εφαρμογή για να προχωρήσετε.", providerName))
 		}
 	}
 
