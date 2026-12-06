@@ -142,9 +142,30 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		default:
 		}
 
-		respText, err := callAI(cfg.APIKey, cfg.AnthropicKey, systemPrompt, history)
-		if err != nil {
-			emit("error", "AI API: "+err.Error())
+		var respText string
+		var aiErr error
+		retryDelays := []int{5, 15, 30}
+		for attempt := 0; attempt <= len(retryDelays); attempt++ {
+			if attempt > 0 {
+				d := retryDelays[attempt-1]
+				emit("info", fmt.Sprintf("AI API υπερφορτωμένο — νέα προσπάθεια σε %ds...", d))
+				select {
+				case <-time.After(time.Duration(d) * time.Second):
+				case <-ctx.Done():
+					emit("error", "Ακυρώθηκε.")
+					return
+				}
+			}
+			respText, aiErr = callAI(cfg.APIKey, cfg.AnthropicKey, systemPrompt, history)
+			if aiErr == nil {
+				break
+			}
+			if !strings.Contains(aiErr.Error(), "503") && !strings.Contains(aiErr.Error(), "429") {
+				break // hard error, no point retrying
+			}
+		}
+		if aiErr != nil {
+			emit("error", "AI API: "+aiErr.Error())
 			return
 		}
 
@@ -684,21 +705,17 @@ func callGemini(apiKey, system string, contents []geminiContent) (string, error)
 		return "", err
 	}
 
+	// Try each model once — outer retry loop in RunLoop handles backoff and user feedback
 	var lastErr error
 	for _, model := range fallbackModels {
-		for attempt := 0; attempt < 3; attempt++ {
-			if attempt > 0 {
-				time.Sleep(time.Duration(attempt*3) * time.Second)
-			}
-			result, err := doGeminiCall(apiKey, model, jsonBody)
-			if err == nil {
-				return result, nil
-			}
-			lastErr = err
-			// Only retry on 503 (overloaded); other errors fall through to next model
-			if !strings.Contains(err.Error(), "503") {
-				break
-			}
+		result, err := doGeminiCall(apiKey, model, jsonBody)
+		if err == nil {
+			return result, nil
+		}
+		lastErr = err
+		// Skip remaining models on hard errors (auth, bad request, etc.)
+		if !strings.Contains(err.Error(), "503") && !strings.Contains(err.Error(), "429") {
+			break
 		}
 	}
 	return "", lastErr
