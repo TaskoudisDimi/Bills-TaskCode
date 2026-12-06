@@ -132,9 +132,16 @@ func (h *BillsHandler) ListBills(c *gin.Context) {
 			Where("status", "==", "active").
 			Documents(ctx).GetAll()
 
+		// Build provider filter set for fast lookup
 		for _, sd := range sharedDocs {
 			var sa models.SharedAccess
 			sd.DataTo(&sa)
+
+			providerSet := make(map[string]bool, len(sa.ProviderFilter))
+			for _, pid := range sa.ProviderFilter {
+				providerSet[pid] = true
+			}
+
 			ownerDocs, err := h.bills(ctx).
 				Where("user_id", "==", sa.OwnerUID).
 				OrderBy("due_date", firestore.Desc).
@@ -146,6 +153,10 @@ func (h *BillsHandler) ListBills(c *gin.Context) {
 			for _, d := range ownerDocs {
 				var b models.Bill
 				if d.DataTo(&b) != nil {
+					continue
+				}
+				// Apply provider filter (empty set = share all)
+				if len(providerSet) > 0 && !providerSet[b.UserProviderID] {
 					continue
 				}
 				b.ID = d.Ref.ID

@@ -68,6 +68,8 @@ type SharedAccess struct {
 	Status          string     `json:"status" firestore:"status"`         // "pending" | "active"
 	InviteCode      string     `json:"invite_code" firestore:"invite_code"`
 	InviteExpiresAt time.Time  `json:"invite_expires_at" firestore:"invite_expires_at"`
+	// ProviderFilter holds user_provider_ids to share; empty slice means share all bills
+	ProviderFilter  []string   `json:"provider_filter" firestore:"provider_filter"`
 	CreatedAt       time.Time  `json:"created_at" firestore:"created_at"`
 	AcceptedAt      *time.Time `json:"accepted_at" firestore:"accepted_at"`
 }

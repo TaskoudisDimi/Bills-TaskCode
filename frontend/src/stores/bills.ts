@@ -194,8 +194,8 @@ export const useBillsStore = defineStore('bills', () => {
     return data
   }
 
-  async function generateInvite(permission: 'read' | 'write'): Promise<SharedAccess> {
-    const { data } = await api.post<SharedAccess>('/sharing/invite', { permission })
+  async function generateInvite(permission: 'read' | 'write', providerFilter: string[] = []): Promise<SharedAccess> {
+    const { data } = await api.post<SharedAccess>('/sharing/invite', { permission, provider_filter: providerFilter })
     return data
   }
 

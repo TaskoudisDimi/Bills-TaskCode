@@ -91,6 +91,7 @@ const shares = ref<SharedAccess[]>([])
 const sharesLoading = ref(false)
 const inviteCode = ref('')
 const invitePermission = ref<'read' | 'write'>('read')
+const inviteProviderFilter = ref<string[]>([])
 const inviteResult = ref<SharedAccess | null>(null)
 const acceptCode = ref('')
 const acceptLoading = ref(false)
@@ -104,7 +105,13 @@ async function loadShares() {
 }
 
 async function createInvite() {
-  inviteResult.value = await billsStore.generateInvite(invitePermission.value)
+  inviteResult.value = await billsStore.generateInvite(invitePermission.value, inviteProviderFilter.value)
+}
+
+function toggleInviteProvider(id: string) {
+  const idx = inviteProviderFilter.value.indexOf(id)
+  if (idx === -1) inviteProviderFilter.value = [...inviteProviderFilter.value, id]
+  else inviteProviderFilter.value = inviteProviderFilter.value.filter(p => p !== id)
 }
 
 async function doAcceptInvite() {
@@ -1223,24 +1230,46 @@ async function confirmDeleteAccount() {
       <!-- Generate invite -->
       <div class="bg-white/[0.03] rounded-xl border border-white/[0.06] p-4 space-y-3">
         <p class="text-xs font-semibold text-gray-300">Δημιούργησε πρόσκληση</p>
-        <div class="flex gap-2 items-center flex-wrap">
-          <div class="flex gap-1 bg-white/[0.04] rounded-lg p-0.5 border border-white/[0.06]">
-            <button
-              @click="invitePermission = 'read'"
-              class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-              :class="invitePermission === 'read' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
-            >Μόνο ανάγνωση</button>
-            <button
-              @click="invitePermission = 'write'"
-              class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-              :class="invitePermission === 'write' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
-            >Πλήρης πρόσβαση</button>
-          </div>
+
+        <!-- Permission toggle -->
+        <div class="flex gap-1 bg-white/[0.04] rounded-lg p-0.5 border border-white/[0.06] w-fit">
           <button
-            @click="createInvite"
-            class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition-colors"
-          >Δημιούργησε κωδικό</button>
+            @click="invitePermission = 'read'"
+            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+            :class="invitePermission === 'read' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
+          >Μόνο ανάγνωση</button>
+          <button
+            @click="invitePermission = 'write'"
+            class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+            :class="invitePermission === 'write' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
+          >Πλήρης πρόσβαση</button>
         </div>
+
+        <!-- Provider filter -->
+        <div v-if="billsStore.userProviders.length > 0">
+          <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">Ποιους λογαριασμούς να μοιραστείς</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              @click="inviteProviderFilter = []"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors"
+              :class="inviteProviderFilter.length === 0 ? 'bg-violet-600/20 border-violet-600/50 text-violet-300' : 'bg-white/[0.03] border-white/[0.08] text-gray-500 hover:text-gray-300'"
+            >Όλοι</button>
+            <button
+              v-for="up in billsStore.userProviders"
+              :key="up.id"
+              @click="toggleInviteProvider(up.id)"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors"
+              :class="inviteProviderFilter.includes(up.id) ? 'border-violet-600/50 text-violet-200' : 'bg-white/[0.03] border-white/[0.08] text-gray-500 hover:text-gray-300'"
+              :style="inviteProviderFilter.includes(up.id) ? { backgroundColor: (up.provider?.color || '#6366f1') + '30', borderColor: (up.provider?.color || '#6366f1') + '80', color: up.provider?.color || '#a78bfa' } : {}"
+            >{{ up.nickname || up.provider?.name }}</button>
+          </div>
+        </div>
+
+        <button
+          @click="createInvite"
+          class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition-colors"
+        >Δημιούργησε κωδικό</button>
+
         <div v-if="inviteResult" class="bg-white/[0.04] rounded-xl border border-violet-700/40 p-3">
           <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Κωδικός πρόσκλησης · ισχύει 48ω</p>
           <div class="flex items-center gap-2">
@@ -1251,7 +1280,11 @@ async function confirmDeleteAccount() {
               :class="copiedInvite ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.06] text-gray-400 hover:text-white'"
             >{{ copiedInvite ? '✓ Αντιγράφηκε' : 'Αντιγραφή' }}</button>
           </div>
-          <p class="text-xs text-gray-500 mt-1.5">Δώσε αυτόν τον κωδικό στο άλλο account · πρόσβαση: <span class="text-violet-300 font-semibold">{{ inviteResult.permission === 'read' ? 'Ανάγνωση' : 'Πλήρης' }}</span></p>
+          <p class="text-xs text-gray-500 mt-1.5">
+            Πρόσβαση: <span class="text-violet-300 font-semibold">{{ inviteResult.permission === 'read' ? 'Ανάγνωση' : 'Πλήρης' }}</span>
+            <span v-if="inviteResult.provider_filter?.length"> · Μόνο {{ inviteResult.provider_filter.length }} πάροχοι</span>
+            <span v-else> · Όλοι οι λογαριασμοί</span>
+          </p>
         </div>
       </div>
 
@@ -1295,6 +1328,8 @@ async function confirmDeleteAccount() {
               <span :class="s.permission === 'write' ? 'text-orange-400' : 'text-gray-400'">
                 {{ s.permission === 'read' ? 'Ανάγνωση' : 'Πλήρης πρόσβαση' }}
               </span>
+              <span v-if="s.provider_filter?.length" class="text-gray-500"> · {{ s.provider_filter.length }} πάροχοι</span>
+              <span v-else class="text-gray-600"> · Όλοι</span>
               <span v-if="s.status === 'pending'" class="text-amber-400"> · Αναμένει</span>
             </p>
           </div>

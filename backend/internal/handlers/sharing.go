@@ -32,7 +32,8 @@ func (h *SharingHandler) GenerateInvite(c *gin.Context) {
 	ctx := context.Background()
 
 	var req struct {
-		Permission string `json:"permission" binding:"required,oneof=read write"`
+		Permission     string   `json:"permission" binding:"required,oneof=read write"`
+		ProviderFilter []string `json:"provider_filter"` // empty = all bills
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -46,6 +47,11 @@ func (h *SharingHandler) GenerateInvite(c *gin.Context) {
 	}
 	code := hex.EncodeToString(b)
 
+	filter := req.ProviderFilter
+	if filter == nil {
+		filter = []string{}
+	}
+
 	now := time.Now()
 	sa := models.SharedAccess{
 		OwnerUID:        userID,
@@ -54,6 +60,7 @@ func (h *SharingHandler) GenerateInvite(c *gin.Context) {
 		Status:          "pending",
 		InviteCode:      code,
 		InviteExpiresAt: now.Add(48 * time.Hour),
+		ProviderFilter:  filter,
 		CreatedAt:       now,
 	}
 

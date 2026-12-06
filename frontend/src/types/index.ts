@@ -68,6 +68,7 @@ export interface SharedAccess {
   status: 'pending' | 'active'
   invite_code: string
   invite_expires_at: string
+  provider_filter: string[]  // empty = all providers
   created_at: string
   accepted_at: string | null
 }
