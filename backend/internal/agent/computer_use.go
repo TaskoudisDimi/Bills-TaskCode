@@ -88,6 +88,12 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		chromedp.Flag("disable-dev-shm-usage", true),
 		chromedp.Flag("disable-gpu", true),
 		chromedp.WindowSize(viewportW, viewportH),
+		// Stealth: avoid bot detection
+		chromedp.Flag("disable-blink-features", "AutomationControlled"),
+		chromedp.Flag("disable-infobars", true),
+		chromedp.Flag("excludeSwitches", "enable-automation"),
+		chromedp.Flag("useAutomationExtension", false),
+		chromedp.UserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
 	)
 	if chromeBin := os.Getenv("CHROME_BIN"); chromeBin != "" {
 		opts = append(opts, chromedp.ExecPath(chromeBin))
@@ -97,6 +103,11 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 
 	chromeCtx, cancelChrome := chromedp.NewContext(allocCtx)
 	defer cancelChrome()
+
+	// Remove webdriver navigator property (bot detection bypass)
+	_, _ = chromedp.Run(chromeCtx, chromedp.Evaluate[any](
+		`Object.defineProperty(navigator, 'webdriver', {get: () => undefined})`,
+	))
 
 	// Inject stored session cookies before navigation
 	if len(cfg.StoredCookies) > 0 {
@@ -363,7 +374,7 @@ func buildSystemPrompt(cfg JobConfig) string {
 ΚΑΝΟΝΕΣ:
 - Πλήρωσε ΜΟΝΟ το ακριβές ποσό: %.2f EUR
 - ΜΗΝ αποδεχτείς επιπλέον χρεώσεις
-- Αν απαιτείται login ΚΑΙ υπάρχει CAPTCHA αδύνατο να λύσεις ΚΑΙ ΔΕΝ υπάρχει guest payment option, πες: "CAPTCHA_BLOCKED"
+- CAPTCHA_BLOCKED μόνο αν: (α) η σελίδα εμφανίζει CAPTCHA/challenge ΠΡΙΝ από οποιοδήποτε περιεχόμενο ΚΑΙ (β) δεν υπάρχει κανένα κουμπί/σύνδεσμος που να μπορείς να πατήσεις. Αν βλέπεις οποιοδήποτε κουμπί ή λινκ στη σελίδα, δοκίμασέ το πρώτα.
 - Αν ποσό ΔΕΝ ταιριάζει, πες: "AMOUNT_MISMATCH: [ποσό που εμφανίζεται]"
 - Αν η κάρτα απορριφθεί, πες: "CARD_DECLINED: [λόγος]"
 
