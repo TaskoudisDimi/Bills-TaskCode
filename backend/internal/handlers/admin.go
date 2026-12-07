@@ -136,12 +136,23 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+type AgentEventLog struct {
+	Type    string    `json:"type"`
+	Message string    `json:"message"`
+	Ref     string    `json:"ref,omitempty"`
+	TS      time.Time `json:"ts"`
+}
+
 type AgentJobSummary struct {
-	ID        string    `json:"id"`
-	UserID    string    `json:"user_id"`
-	BillID    string    `json:"bill_id"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	ID           string         `json:"id"`
+	UserID       string         `json:"user_id"`
+	BillID       string         `json:"bill_id"`
+	ProviderName string         `json:"provider_name"`
+	Amount       float64        `json:"amount"`
+	Status       string         `json:"status"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+	Events       []AgentEventLog `json:"events"`
 }
 
 func (h *AdminHandler) ListAgentJobs(c *gin.Context) {
@@ -159,14 +170,46 @@ func (h *AdminHandler) ListAgentJobs(c *gin.Context) {
 		uid, _ := data["user_id"].(string)
 		billID, _ := data["bill_id"].(string)
 		status, _ := data["status"].(string)
+		provider, _ := data["provider_name"].(string)
+		amount, _ := data["amount"].(float64)
 		createdAt, _ := data["created_at"].(time.Time)
+		updatedAt, _ := data["updated_at"].(time.Time)
+
+		var events []AgentEventLog
+		if evs, ok := data["events"].([]any); ok {
+			for _, e := range evs {
+				if m, ok := e.(map[string]any); ok {
+					ev := AgentEventLog{
+						Type:    adminStrVal(m["type"]),
+						Message: adminStrVal(m["message"]),
+						Ref:     adminStrVal(m["ref"]),
+					}
+					if ts, ok := m["ts"].(time.Time); ok {
+						ev.TS = ts
+					}
+					events = append(events, ev)
+				}
+			}
+		}
+
 		jobs = append(jobs, AgentJobSummary{
-			ID:        d.Ref.ID,
-			UserID:    uid,
-			BillID:    billID,
-			Status:    status,
-			CreatedAt: createdAt,
+			ID:           d.Ref.ID,
+			UserID:       uid,
+			BillID:       billID,
+			ProviderName: provider,
+			Amount:       amount,
+			Status:       status,
+			CreatedAt:    createdAt,
+			UpdatedAt:    updatedAt,
+			Events:       events,
 		})
 	}
 	c.JSON(http.StatusOK, jobs)
+}
+
+func adminStrVal(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
 }

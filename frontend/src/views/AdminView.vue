@@ -21,12 +21,23 @@ interface UserSummary {
   agent_jobs: number
 }
 
+interface AgentEventLog {
+  type: string
+  message: string
+  ref?: string
+  ts: string
+}
+
 interface AgentJob {
   id: string
   user_id: string
   bill_id: string
+  provider_name: string
+  amount: number
   status: string
   created_at: string
+  updated_at: string
+  events: AgentEventLog[]
 }
 
 const stats = ref<AdminStats | null>(null)
@@ -35,6 +46,7 @@ const agentJobs = ref<AgentJob[]>([])
 const loading = ref(true)
 const error = ref('')
 const activeTab = ref<'overview' | 'users' | 'agent'>('overview')
+const expandedJob = ref<string | null>(null)
 
 onMounted(async () => {
   try {
@@ -56,11 +68,48 @@ onMounted(async () => {
 function fmt(n: number) { return n.toLocaleString('el-GR') }
 function fmtEur(n: number) { return `€${n.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }
 function fmtDate(s: string) { return s ? new Date(s).toLocaleDateString('el-GR') : '—' }
+function fmtDateTime(s: string) {
+  if (!s) return '—'
+  const d = new Date(s)
+  return d.toLocaleDateString('el-GR') + ' ' + d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
 
 function statusColor(s: string) {
-  if (s === 'completed' || s === 'paid') return 'text-emerald-400'
-  if (s === 'failed' || s === 'error') return 'text-red-400'
+  if (s === 'success') return 'text-emerald-400'
+  if (s === 'error') return 'text-red-400'
+  if (s === 'captcha') return 'text-orange-400'
+  if (s === 'running') return 'text-blue-400'
   return 'text-amber-400'
+}
+
+function statusBg(s: string) {
+  if (s === 'success') return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+  if (s === 'error') return 'bg-red-500/10 text-red-400 border-red-500/20'
+  if (s === 'captcha') return 'bg-orange-500/10 text-orange-400 border-orange-500/20'
+  if (s === 'running') return 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+  return 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+}
+
+function eventIcon(type: string) {
+  const map: Record<string, string> = {
+    started: '🚀', navigating: '🌐', action: '🖱️', agent_message: '🤖',
+    otp_required: '📱', otp_received: '✅', success: '✅', error: '❌',
+    captcha_required: '🔒', info: 'ℹ️', user_input_required: '💬',
+  }
+  return map[type] || '•'
+}
+
+function eventColor(type: string) {
+  if (type === 'success') return 'text-emerald-400'
+  if (type === 'error') return 'text-red-400'
+  if (type === 'captcha_required') return 'text-orange-400'
+  if (type === 'user_input_required') return 'text-amber-400'
+  if (type === 'agent_message') return 'text-violet-300'
+  return 'text-gray-400'
+}
+
+function toggleJob(id: string) {
+  expandedJob.value = expandedJob.value === id ? null : id
 }
 </script>
 
@@ -210,33 +259,71 @@ function statusColor(s: string) {
       </div>
 
       <!-- Agent jobs tab -->
-      <div v-else-if="activeTab === 'agent'" class="bg-white/[0.04] rounded-xl border border-white/[0.08] overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="border-b border-white/[0.06]">
-                <th class="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Job ID</th>
-                <th class="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">User</th>
-                <th class="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
-                <th class="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Ημερομηνία</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="j in agentJobs"
-                :key="j.id"
-                class="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors"
-              >
-                <td class="px-4 py-3 font-mono text-xs text-gray-400">{{ j.id.slice(0, 12) }}…</td>
-                <td class="px-4 py-3 font-mono text-xs text-gray-400">{{ j.user_id.slice(0, 12) }}…</td>
-                <td class="px-4 py-3">
-                  <span class="text-xs font-semibold" :class="statusColor(j.status)">{{ j.status }}</span>
-                </td>
-                <td class="px-4 py-3 text-right text-gray-500 text-xs">{{ fmtDate(j.created_at) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-if="agentJobs.length === 0" class="text-center text-gray-500 py-8 text-sm">Δεν υπάρχουν agent jobs.</p>
+      <div v-else-if="activeTab === 'agent'" class="space-y-2">
+        <p v-if="agentJobs.length === 0" class="text-center text-gray-500 py-8 text-sm bg-white/[0.04] rounded-xl border border-white/[0.08]">
+          Δεν υπάρχουν agent jobs.
+        </p>
+
+        <div
+          v-for="j in agentJobs"
+          :key="j.id"
+          class="bg-white/[0.04] rounded-xl border border-white/[0.08] overflow-hidden"
+        >
+          <!-- Job header row -->
+          <button
+            class="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors text-left"
+            @click="toggleJob(j.id)"
+          >
+            <!-- Status badge -->
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full border" :class="statusBg(j.status)">
+              {{ j.status }}
+            </span>
+            <!-- Provider + amount -->
+            <span class="text-sm font-semibold text-gray-200 flex-1">
+              {{ j.provider_name || '—' }}
+              <span v-if="j.amount" class="text-gray-400 font-normal ml-1">{{ fmtEur(j.amount) }}</span>
+            </span>
+            <!-- Date -->
+            <span class="text-xs text-gray-500 hidden sm:block">{{ fmtDateTime(j.created_at) }}</span>
+            <!-- User ID -->
+            <span class="font-mono text-xs text-gray-600 hidden md:block">{{ j.user_id.slice(0, 10) }}…</span>
+            <!-- Event count -->
+            <span class="text-xs text-gray-600">{{ j.events?.length ?? 0 }} events</span>
+            <!-- Chevron -->
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
+              class="w-4 h-4 text-gray-500 transition-transform shrink-0"
+              :class="expandedJob === j.id ? 'rotate-180' : ''"
+            >
+              <path fill-rule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+            </svg>
+          </button>
+
+          <!-- Expanded event log -->
+          <div v-if="expandedJob === j.id" class="border-t border-white/[0.06] px-4 py-3 space-y-1.5">
+            <!-- Meta -->
+            <div class="flex flex-wrap gap-4 text-xs text-gray-500 mb-3 pb-2 border-b border-white/[0.05]">
+              <span>ID: <span class="font-mono text-gray-400">{{ j.id }}</span></span>
+              <span>Bill: <span class="font-mono text-gray-400">{{ j.bill_id || '—' }}</span></span>
+              <span>Start: <span class="text-gray-400">{{ fmtDateTime(j.created_at) }}</span></span>
+              <span>End: <span class="text-gray-400">{{ fmtDateTime(j.updated_at) }}</span></span>
+            </div>
+
+            <!-- Events -->
+            <div v-if="!j.events || j.events.length === 0" class="text-xs text-gray-500 italic">
+              Δεν υπάρχουν αποθηκευμένα events.
+            </div>
+            <div
+              v-for="(ev, idx) in j.events"
+              :key="idx"
+              class="flex gap-2 items-start text-xs"
+            >
+              <span class="shrink-0 w-5 text-center">{{ eventIcon(ev.type) }}</span>
+              <span class="text-gray-600 shrink-0 w-20 font-mono">{{ ev.ts ? new Date(ev.ts).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '' }}</span>
+              <span class="font-mono text-gray-500 shrink-0 w-24">{{ ev.type }}</span>
+              <span :class="eventColor(ev.type)" class="flex-1 break-words">{{ ev.message }}</span>
+              <a v-if="ev.ref" :href="ev.ref" target="_blank" class="text-blue-400 hover:underline shrink-0">↗</a>
+            </div>
+          </div>
         </div>
       </div>
     </template>
