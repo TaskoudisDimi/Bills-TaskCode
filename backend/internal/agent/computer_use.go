@@ -83,7 +83,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 	emit("started", fmt.Sprintf("Ξεκινώ πληρωμή %s — %.2f€", cfg.ProviderName, cfg.Amount))
 
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.Flag("headless", true),
+		chromedp.Flag("headless", "new"), // Chrome 112+ new headless: harder to detect
 		chromedp.Flag("no-sandbox", true),
 		chromedp.Flag("disable-dev-shm-usage", true),
 		chromedp.Flag("disable-gpu", true),
@@ -91,8 +91,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		// Stealth: avoid bot detection
 		chromedp.Flag("disable-blink-features", "AutomationControlled"),
 		chromedp.Flag("disable-infobars", true),
-		chromedp.Flag("excludeSwitches", "enable-automation"),
-		chromedp.Flag("useAutomationExtension", false),
+		chromedp.Flag("lang", "el-GR,el;q=0.9,en;q=0.8"),
 		chromedp.UserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
 	)
 	if chromeBin := os.Getenv("CHROME_BIN"); chromeBin != "" {
@@ -127,7 +126,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		emit("error", "Αδύνατη η πλοήγηση: "+err.Error())
 		return
 	}
-	time.Sleep(2 * time.Second)
+	time.Sleep(4 * time.Second) // Allow JS challenges (Cloudflare etc.) to complete
 
 	systemPrompt := buildSystemPrompt(cfg)
 
@@ -317,8 +316,8 @@ func InferURL(name string) string {
 		"aade":     "https://www.aade.gr/myaade",
 		"εφορία":   "https://www.aade.gr/myaade",
 		"εφορια":   "https://www.aade.gr/myaade",
-		"deh":      "https://www.dei.gr/el/idiotikes-katikies/logariasmos-kai-pliromi/ilektroniki-pliromi/",
-		"δεη":      "https://www.dei.gr/el/idiotikes-katikies/logariasmos-kai-pliromi/ilektroniki-pliromi/",
+		"deh":      "https://www.dei.gr/",
+		"δεη":      "https://www.dei.gr/",
 		"vodafone": "https://www.vodafone.gr/my-vodafone/",
 		"cosmote":  "https://www.cosmote.gr/cs/mycosmote/",
 		"telekom":  "https://go.telekom.gr/openBills",
