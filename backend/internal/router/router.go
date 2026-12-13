@@ -39,7 +39,8 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	bankH := handlers.NewBankHandler(fs, nordigenSvc, nordigenRedirectURL)
 	membersH := handlers.NewMembersHandler(fs)
 	agentH := handlers.NewAgentHandler(fs, app)
-	adminH := handlers.NewAdminHandler(fs)
+	adminH := handlers.NewAdminHandler(fs, authClient)
+	dataH := handlers.NewDataHandler(fs, authClient)
 	sharingH := handlers.NewSharingHandler(fs)
 
 	authMW := middleware.Auth(authClient)
@@ -135,6 +136,13 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.POST("/sharing/accept", sharingH.AcceptInvite)
 		protected.DELETE("/sharing/:id", sharingH.RevokeAccess)
 
+		// Data export / import / transfer (all authenticated users)
+		protected.GET("/data/export/bills", dataH.ExportBills)
+		protected.GET("/data/export/expenses", dataH.ExportExpenses)
+		protected.POST("/data/import/bills", dataH.ImportBills)
+		protected.POST("/data/import/expenses", dataH.ImportExpenses)
+		protected.POST("/data/transfer", dataH.Transfer)
+
 		// Admin routes — requires admin UID
 		admin := protected.Group("/admin")
 		admin.Use(adminMW)
@@ -142,6 +150,9 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 			admin.GET("/stats", adminH.GetStats)
 			admin.GET("/users", adminH.ListUsers)
 			admin.GET("/agent-jobs", adminH.ListAgentJobs)
+			admin.GET("/data/export/bills", dataH.AdminExportBills)
+			admin.GET("/data/export/expenses", dataH.AdminExportExpenses)
+			admin.POST("/data/transfer", dataH.AdminTransfer)
 		}
 	}
 

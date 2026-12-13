@@ -6,15 +6,17 @@ import (
 	"time"
 
 	"cloud.google.com/go/firestore"
+	"firebase.google.com/go/v4/auth"
 	"github.com/gin-gonic/gin"
 )
 
 type AdminHandler struct {
-	fs *firestore.Client
+	fs         *firestore.Client
+	authClient *auth.Client
 }
 
-func NewAdminHandler(fs *firestore.Client) *AdminHandler {
-	return &AdminHandler{fs: fs}
+func NewAdminHandler(fs *firestore.Client, authClient *auth.Client) *AdminHandler {
+	return &AdminHandler{fs: fs, authClient: authClient}
 }
 
 type AdminStats struct {
@@ -83,6 +85,7 @@ func (h *AdminHandler) GetStats(c *gin.Context) {
 
 type UserSummary struct {
 	UserID    string    `json:"user_id"`
+	Email     string    `json:"email"`
 	Bills     int       `json:"bills"`
 	Paid      int       `json:"paid"`
 	Unpaid    int       `json:"unpaid"`
@@ -126,6 +129,15 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 		uid, _ := d.Data()["user_id"].(string)
 		if uid != "" && summaries[uid] != nil {
 			summaries[uid].AgentJobs++
+		}
+	}
+
+	// Fetch emails from Firebase Auth
+	if h.authClient != nil {
+		for uid, s := range summaries {
+			if u, err := h.authClient.GetUser(ctx, uid); err == nil {
+				s.Email = u.Email
+			}
 		}
 	}
 

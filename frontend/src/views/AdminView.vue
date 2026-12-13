@@ -14,6 +14,7 @@ interface AdminStats {
 
 interface UserSummary {
   user_id: string
+  email: string
   bills: number
   paid: number
   unpaid: number
@@ -231,7 +232,7 @@ function toggleJob(id: string) {
           <table class="w-full text-sm">
             <thead>
               <tr class="border-b border-white/[0.06]">
-                <th class="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">User ID</th>
+                <th class="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Χρήστης</th>
                 <th class="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Λογαριασμοί</th>
                 <th class="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Πληρωμένοι</th>
                 <th class="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Απλήρωτοι</th>
@@ -245,7 +246,10 @@ function toggleJob(id: string) {
                 :key="u.user_id"
                 class="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors"
               >
-                <td class="px-4 py-3 font-mono text-xs text-gray-400">{{ u.user_id.slice(0, 16) }}…</td>
+                <td class="px-4 py-3">
+                  <div class="text-sm text-gray-200">{{ u.email || '—' }}</div>
+                  <div class="font-mono text-xs text-gray-500">{{ u.user_id.slice(0, 12) }}…</div>
+                </td>
                 <td class="px-4 py-3 text-right font-semibold text-gray-200">{{ u.bills }}</td>
                 <td class="px-4 py-3 text-right text-emerald-400">{{ u.paid }}</td>
                 <td class="px-4 py-3 text-right text-orange-400">{{ u.unpaid }}</td>
