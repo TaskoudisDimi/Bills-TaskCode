@@ -9,6 +9,7 @@ import { useLocale } from '@/composables/useLocale'
 import { useReceiptUpload } from '@/composables/useReceiptUpload'
 import { formatDate, formatAmount, statusLabel, statusClass, monthLabel, currentMonth } from '@/utils/format'
 import { detectProviderFromEmail } from '@/utils/emailPatterns'
+import api from '@/api/client'
 import GmailScanModal from '@/components/GmailScanModal.vue'
 import AgentPayModal from '@/components/AgentPayModal.vue'
 import type { Bill, BillStatus, ProviderCategory } from '@/types'
@@ -42,6 +43,35 @@ const dateTo = ref('')
 const copiedId = ref<string | null>(null)
 
 const showMoreMenu = ref(false)
+const csvImportRef = ref<HTMLInputElement | null>(null)
+const csvExporting = ref(false)
+const csvImporting = ref(false)
+
+async function exportBillsCSV() {
+  csvExporting.value = true
+  try {
+    const res = await api.get('/data/export/bills', { responseType: 'blob' })
+    const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'bills.csv'; a.click()
+    URL.revokeObjectURL(url)
+    toast(locale.value === 'el' ? 'Εξαγωγή ολοκληρώθηκε' : 'Export complete', 'success')
+  } catch { toast('Σφάλμα εξαγωγής', 'error') }
+  finally { csvExporting.value = false }
+}
+
+async function onBillsCSVImport(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  csvImporting.value = true
+  try {
+    const form = new FormData(); form.append('file', file)
+    const res = await api.post('/data/import/bills', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+    const { bills_created, skipped } = res.data
+    toast(`Εισήχθησαν ${bills_created} λογαριασμοί${skipped ? ` (παραλείφθηκαν ${skipped})` : ''}`, 'success')
+    store.fetchBills()
+  } catch (err: any) { toast(err.response?.data?.error || 'Σφάλμα εισαγωγής', 'error') }
+  finally { csvImporting.value = false; if (csvImportRef.value) csvImportRef.value.value = '' }
+}
 const showEmailInput = ref(false)
 const emailContent = ref('')
 const parsingEmail = ref(false)
@@ -1186,6 +1216,35 @@ async function onQrFileSelected(event: Event) {
                   </svg>
                   {{ selectionMode ? (locale === 'el' ? 'Ακύρωση επιλογής' : 'Cancel select') : (locale === 'el' ? 'Επιλογή' : 'Select') }}
                 </button>
+
+                <!-- Divider -->
+                <div class="mx-3 my-1 border-t border-white/[0.05]" />
+
+                <!-- CSV Export -->
+                <button
+                  @click="exportBillsCSV(); showMoreMenu = false"
+                  :disabled="csvExporting"
+                  class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-300 hover:bg-white/[0.05] hover:text-white transition-colors text-left disabled:opacity-50"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-emerald-400 shrink-0">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                  </svg>
+                  {{ csvExporting ? 'Εξαγωγή…' : (locale === 'el' ? 'Εξαγωγή CSV' : 'Export CSV') }}
+                </button>
+
+                <!-- CSV Import -->
+                <button
+                  @click="csvImportRef?.click(); showMoreMenu = false"
+                  :disabled="csvImporting"
+                  class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-300 hover:bg-white/[0.05] hover:text-white transition-colors text-left disabled:opacity-50"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-emerald-400 shrink-0">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v13.5m0 0-4.5-4.5M12 16.5l4.5-4.5" />
+                  </svg>
+                  {{ csvImporting ? 'Εισαγωγή…' : (locale === 'el' ? 'Εισαγωγή CSV' : 'Import CSV') }}
+                </button>
+                <input ref="csvImportRef" type="file" accept=".csv" class="hidden" @change="onBillsCSVImport" />
               </div>
             </div>
           </Transition>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import api from '@/api/client'
+import { useToast } from '@/composables/useToast'
 import { storeToRefs } from 'pinia'
 import { useBudgetStore } from '@/stores/budget'
 import { useMembersStore } from '@/stores/members'
@@ -9,7 +11,39 @@ import { formatAmount, formatDate, expenseCategoryLabel, expenseCategoryIcon, ex
 import type { Expense, ExpenseCategory } from '@/types'
 
 const { confirm } = useConfirm()
+const { toast } = useToast()
 const { t, locale } = useLocale()
+
+const showExpenseMenu = ref(false)
+const expCsvImportRef = ref<HTMLInputElement | null>(null)
+const expCsvExporting = ref(false)
+const expCsvImporting = ref(false)
+
+async function exportExpensesCSV() {
+  expCsvExporting.value = true
+  try {
+    const res = await api.get('/data/export/expenses', { responseType: 'blob' })
+    const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'expenses.csv'; a.click()
+    URL.revokeObjectURL(url)
+    toast(locale.value === 'el' ? 'Εξαγωγή ολοκληρώθηκε' : 'Export complete', 'success')
+  } catch { toast('Σφάλμα εξαγωγής', 'error') }
+  finally { expCsvExporting.value = false }
+}
+
+async function onExpensesCSVImport(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  expCsvImporting.value = true
+  try {
+    const form = new FormData(); form.append('file', file)
+    const res = await api.post('/data/import/expenses', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+    const { expenses_created, skipped } = res.data
+    toast(`Εισήχθησαν ${expenses_created} έξοδα${skipped ? ` (παραλείφθηκαν ${skipped})` : ''}`, 'success')
+    store.fetchExpenses()
+  } catch (err: any) { toast(err.response?.data?.error || 'Σφάλμα εισαγωγής', 'error') }
+  finally { expCsvImporting.value = false; if (expCsvImportRef.value) expCsvImportRef.value.value = '' }
+}
 
 const store = useBudgetStore()
 const { expenses, loading } = storeToRefs(store)
@@ -154,15 +188,53 @@ async function remove(id: string) {
     <!-- ── Header ─────────────────────────────────────────────── -->
     <div class="flex items-center justify-between">
       <h2 class="text-2xl font-black text-white tracking-tight">{{ t('expenses.title') }}</h2>
-      <button
-        @click="openCreate"
-        class="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-violet-900/40 active:scale-[0.97]"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-        </svg>
-        {{ locale === 'el' ? 'Νέα' : 'New' }}
-      </button>
+      <div class="flex items-center gap-2">
+        <!-- More actions menu -->
+        <div class="relative">
+          <button
+            @click.stop="showExpenseMenu = !showExpenseMenu"
+            class="flex items-center justify-center w-10 h-10 rounded-xl border border-white/[0.06] bg-[#111119] text-gray-500 hover:text-gray-300 hover:border-white/[0.12] transition-all"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+            </svg>
+          </button>
+          <div v-if="showExpenseMenu" class="fixed inset-0 z-20" @click="showExpenseMenu = false" />
+          <div v-if="showExpenseMenu" class="absolute right-0 top-12 z-30 w-48 bg-[#111119] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden p-1.5 space-y-0.5" @click.stop>
+            <button
+              @click="exportExpensesCSV(); showExpenseMenu = false"
+              :disabled="expCsvExporting"
+              class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-300 hover:bg-white/[0.05] hover:text-white transition-colors text-left disabled:opacity-50"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-emerald-400 shrink-0">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              {{ expCsvExporting ? 'Εξαγωγή…' : (locale === 'el' ? 'Εξαγωγή CSV' : 'Export CSV') }}
+            </button>
+            <button
+              @click="expCsvImportRef?.click(); showExpenseMenu = false"
+              :disabled="expCsvImporting"
+              class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-300 hover:bg-white/[0.05] hover:text-white transition-colors text-left disabled:opacity-50"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-emerald-400 shrink-0">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3M12 16.5V3m0 13.5 4.5-4.5M12 16.5 7.5 12" />
+              </svg>
+              {{ expCsvImporting ? 'Εισαγωγή…' : (locale === 'el' ? 'Εισαγωγή CSV' : 'Import CSV') }}
+            </button>
+            <input ref="expCsvImportRef" type="file" accept=".csv" class="hidden" @change="onExpensesCSVImport" />
+          </div>
+        </div>
+
+        <button
+          @click="openCreate"
+          class="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-violet-900/40 active:scale-[0.97]"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          {{ locale === 'el' ? 'Νέα' : 'New' }}
+        </button>
+      </div>
     </div>
 
     <!-- ── Summary card ─────────────────────────────────────────── -->

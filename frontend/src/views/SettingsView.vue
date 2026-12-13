@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
-import api from '@/api/client'
 import type { SharedAccess } from '@/types'
 import { updateProfile, sendPasswordResetEmail, deleteUser, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth'
 import { auth } from '@/firebase'
@@ -87,74 +86,6 @@ const deletePassword = ref('')
 const showDeleteModal = ref(false)
 const deletingAccount = ref(false)
 
-// Data management
-const transferEmail = ref('')
-const transferType = ref<'all' | 'bills' | 'expenses'>('all')
-const dataTransferring = ref(false)
-const dataImporting = ref(false)
-const dataExporting = ref(false)
-const dataImportFileRef = ref<HTMLInputElement | null>(null)
-
-async function exportCSV(type: 'bills' | 'expenses') {
-  dataExporting.value = true
-  try {
-    const res = await api.get(`/data/export/${type}`, { responseType: 'blob' })
-    const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${type}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-    toast('Εξαγωγή ολοκληρώθηκε', 'success')
-  } catch {
-    toast('Σφάλμα εξαγωγής', 'error')
-  } finally {
-    dataExporting.value = false
-  }
-}
-
-const dataImportType = ref<'bills' | 'expenses'>('bills')
-
-function triggerDataImport(type: 'bills' | 'expenses') {
-  dataImportType.value = type
-  dataImportFileRef.value?.click()
-}
-
-async function onDataImportFile(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  dataImporting.value = true
-  try {
-    const form = new FormData()
-    form.append('file', file)
-    const res = await api.post(`/data/import/${dataImportType.value}`, form, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    })
-    const d = res.data
-    const count = d.bills_created ?? d.expenses_created ?? 0
-    const skipped = d.skipped ?? 0
-    toast(`Εισήχθησαν ${count} εγγραφές${skipped ? ` (παραλείφθηκαν ${skipped})` : ''}`, 'success')
-  } catch (err: any) {
-    toast(err.response?.data?.error || 'Σφάλμα εισαγωγής — έλεγξε το αρχείο', 'error')
-  } finally {
-    dataImporting.value = false
-    if (dataImportFileRef.value) dataImportFileRef.value.value = ''
-  }
-}
-
-async function transferData() {
-  if (!transferEmail.value.trim()) return
-  dataTransferring.value = true
-  try {
-    const res = await api.post('/data/transfer', { target_email: transferEmail.value.trim(), type: transferType.value })
-    toast(`Στάλθηκαν: ${res.data.bills_transferred} λογαριασμοί, ${res.data.expenses_transferred} έξοδα`, 'success')
-    transferEmail.value = ''
-  } catch (err: any) {
-    toast(err.response?.data?.error || 'Σφάλμα αποστολής', 'error')
-  } finally {
-    dataTransferring.value = false
-  }
-}
 
 // Sharing
 const shares = ref<SharedAccess[]>([])
@@ -1411,80 +1342,6 @@ async function confirmDeleteAccount() {
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Data management -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5 space-y-5">
-      <h3 class="text-sm font-semibold text-gray-300 uppercase tracking-wide">Διαχείριση δεδομένων</h3>
-
-      <!-- Export / Import -->
-      <div class="bg-white/[0.03] rounded-xl border border-white/[0.06] p-4 space-y-3">
-        <p class="text-sm font-medium text-gray-200">Εξαγωγή / Εισαγωγή CSV</p>
-        <p class="text-xs text-gray-500">Κατέβασε τα δεδομένα σου ως CSV (ανοίγει σε Excel / Google Sheets), επεξεργάσου τα, και επανεισήγαγε.</p>
-        <div class="grid grid-cols-2 gap-3">
-          <!-- Bills -->
-          <div class="bg-white/[0.03] rounded-lg border border-white/[0.06] p-3 space-y-2">
-            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide">Λογαριασμοί</p>
-            <p class="text-xs text-gray-600">Στήλες: provider, amount, due_date, issued_date, status, payment_code, notes, recurring, auto_pay</p>
-            <div class="flex gap-2">
-              <button @click="exportCSV('bills')" :disabled="dataExporting"
-                class="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600/20 text-violet-300 border border-violet-500/30 hover:bg-violet-600/30 transition-colors disabled:opacity-50">
-                Εξαγωγή
-              </button>
-              <button @click="triggerDataImport('bills')" :disabled="dataImporting"
-                class="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.05] text-gray-300 border border-white/[0.1] hover:bg-white/[0.08] transition-colors disabled:opacity-50">
-                Εισαγωγή
-              </button>
-            </div>
-          </div>
-          <!-- Expenses -->
-          <div class="bg-white/[0.03] rounded-lg border border-white/[0.06] p-3 space-y-2">
-            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide">Έξοδα</p>
-            <p class="text-xs text-gray-600">Στήλες: name, amount, month, category, status, store, notes, planned_date</p>
-            <div class="flex gap-2">
-              <button @click="exportCSV('expenses')" :disabled="dataExporting"
-                class="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600/20 text-violet-300 border border-violet-500/30 hover:bg-violet-600/30 transition-colors disabled:opacity-50">
-                Εξαγωγή
-              </button>
-              <button @click="triggerDataImport('expenses')" :disabled="dataImporting"
-                class="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.05] text-gray-300 border border-white/[0.1] hover:bg-white/[0.08] transition-colors disabled:opacity-50">
-                Εισαγωγή
-              </button>
-            </div>
-          </div>
-        </div>
-        <input ref="dataImportFileRef" type="file" accept=".csv" class="hidden" @change="onDataImportFile" />
-      </div>
-
-      <!-- Transfer to another user -->
-      <div class="bg-white/[0.03] rounded-xl border border-white/[0.06] p-4 space-y-3">
-        <p class="text-sm font-medium text-gray-200">Αποστολή δεδομένων σε άλλον χρήστη</p>
-        <p class="text-xs text-gray-500">Αντέγραψε τα δεδομένα σου σε άλλο λογαριασμό BillTracker.</p>
-        <div class="flex gap-2 flex-wrap">
-          <button
-            v-for="opt in [{ v: 'all', l: 'Όλα' }, { v: 'bills', l: 'Λογαριασμοί' }, { v: 'expenses', l: 'Έξοδα' }]"
-            :key="opt.v"
-            @click="transferType = opt.v as any"
-            class="px-3 py-1 rounded-lg text-xs font-medium border transition-colors"
-            :class="transferType === opt.v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white/[0.04] text-gray-400 border-white/[0.08] hover:text-gray-300'"
-          >{{ opt.l }}</button>
-        </div>
-        <div class="flex gap-2">
-          <input
-            v-model="transferEmail"
-            type="email"
-            placeholder="email χρήστη..."
-            class="flex-1 bg-white/[0.05] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-violet-500/50"
-          />
-          <button
-            @click="transferData"
-            :disabled="dataTransferring || !transferEmail.trim()"
-            class="px-4 py-2 rounded-lg text-sm font-medium bg-violet-600 text-white hover:bg-violet-700 transition-colors disabled:opacity-50"
-          >
-            {{ dataTransferring ? 'Αποστολή…' : 'Αποστολή' }}
           </button>
         </div>
       </div>
