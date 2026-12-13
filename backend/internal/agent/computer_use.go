@@ -82,18 +82,28 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 
 	emit("started", fmt.Sprintf("Ξεκινώ πληρωμή %s — %.2f€", cfg.ProviderName, cfg.Amount))
 
-	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.Flag("headless", "new"), // Chrome 112+ new headless: harder to detect
+	// Build opts from scratch to avoid conflicting --headless flags.
+	// DefaultExecAllocatorOptions includes Headless (--headless=true); adding
+	// Flag("headless","new") on top causes Chrome to crash with duplicate flags.
+	opts := []chromedp.ExecAllocatorOption{
+		chromedp.NoFirstRun,
+		chromedp.NoDefaultBrowserCheck,
+		chromedp.Flag("headless", "new"), // new headless mode: harder to bot-detect
+		chromedp.Flag("hide-scrollbars", true),
+		chromedp.Flag("mute-audio", true),
 		chromedp.Flag("no-sandbox", true),
 		chromedp.Flag("disable-dev-shm-usage", true),
 		chromedp.Flag("disable-gpu", true),
+		chromedp.Flag("disable-extensions", true),
+		chromedp.Flag("disable-background-networking", true),
+		chromedp.Flag("disable-sync", true),
 		chromedp.WindowSize(viewportW, viewportH),
 		// Stealth: avoid bot detection
 		chromedp.Flag("disable-blink-features", "AutomationControlled"),
 		chromedp.Flag("disable-infobars", true),
 		chromedp.Flag("lang", "el-GR,el;q=0.9,en;q=0.8"),
 		chromedp.UserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
-	)
+	}
 	if chromeBin := os.Getenv("CHROME_BIN"); chromeBin != "" {
 		opts = append(opts, chromedp.ExecPath(chromeBin))
 	}
