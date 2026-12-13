@@ -1152,6 +1152,9 @@ async function onQrFileSelected(event: Event) {
             </svg>
           </button>
 
+          <!-- Close overlay (outside Transition so Vue 3 single-child rule is respected) -->
+          <div v-if="showMoreMenu" class="fixed inset-0 z-20" @click="showMoreMenu = false" />
+
           <!-- Dropdown -->
           <Transition
             enter-active-class="transition-all duration-150 ease-out"
@@ -1161,8 +1164,6 @@ async function onQrFileSelected(event: Event) {
             leave-from-class="opacity-100 scale-100 translate-y-0"
             leave-to-class="opacity-0 scale-95 -translate-y-1"
           >
-            <!-- Close overlay -->
-            <div v-if="showMoreMenu" class="fixed inset-0 z-20" @click="showMoreMenu = false" />
             <div
               v-if="showMoreMenu"
               class="absolute right-0 top-12 z-30 w-52 bg-[#111119] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden"
