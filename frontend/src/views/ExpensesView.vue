@@ -245,15 +245,15 @@ async function remove(id: string) {
       <div class="flex items-start justify-between mb-4">
         <div>
           <p class="text-[11px] font-bold text-gray-500 tracking-widest uppercase mb-1.5">
-            {{ locale === 'el' ? 'Συνολικές Αγορές' : 'Total Expenses' }}
+            {{ locale === 'el' ? 'Απομένουν' : 'Remaining' }}
           </p>
-          <p class="text-4xl font-black text-white tracking-tight">{{ formatAmount(totalAll) }}</p>
+          <p class="text-4xl font-black text-white tracking-tight">{{ formatAmount(totalPlanned) }}</p>
         </div>
         <div class="flex flex-col items-end gap-2 mt-1">
           <div class="flex items-center gap-2 text-xs">
-            <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-            <span class="text-gray-500">{{ locale === 'el' ? 'Προγρ.' : 'Planned' }}</span>
-            <span class="font-bold text-amber-400 tabular-nums">{{ formatAmount(totalPlanned) }}</span>
+            <span class="w-2 h-2 rounded-full bg-gray-500 shrink-0" />
+            <span class="text-gray-500">{{ locale === 'el' ? 'Σύνολο' : 'Total' }}</span>
+            <span class="font-bold text-gray-400 tabular-nums">{{ formatAmount(totalAll) }}</span>
           </div>
           <div class="flex items-center gap-2 text-xs">
             <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
