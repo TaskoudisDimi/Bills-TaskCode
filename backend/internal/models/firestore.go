@@ -40,6 +40,7 @@ type Bill struct {
 	UserProviderID string       `json:"user_provider_id" firestore:"user_provider_id"`
 	UserProvider   UserProvider `json:"user_provider" firestore:"user_provider"`
 	Amount         float64      `json:"amount" firestore:"amount"`
+	PaidAmount     float64      `json:"paid_amount" firestore:"paid_amount"`
 	DueDate        time.Time    `json:"due_date" firestore:"due_date"`
 	IssuedDate     *time.Time   `json:"issued_date" firestore:"issued_date"`
 	Status         string       `json:"status" firestore:"status"`

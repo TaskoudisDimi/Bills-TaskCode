@@ -75,6 +75,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.DELETE("/bills/:id", billsH.DeleteBill)
 		protected.DELETE("/bills", billsH.BulkDeleteBills)
 		protected.PATCH("/bills/:id/pay", billsH.MarkPaid)
+		protected.PATCH("/bills/:id/pay-partial", billsH.MarkPartialPaid)
 		protected.PATCH("/bills/:id/unpay", billsH.MarkUnpaid)
 		protected.POST("/bills/copy-month", billsH.CopyMonth)
 		protected.POST("/bills/scan", scanH.ScanBill)

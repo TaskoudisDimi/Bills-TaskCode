@@ -87,6 +87,15 @@ export const useBillsStore = defineStore('bills', () => {
     return data
   }
 
+  async function markPartialPaid(id: string, paidAmount: number) {
+    const { data } = await api.patch<Bill>(`/bills/${id}/pay-partial`, { paid_amount: paidAmount })
+    const arr = safeArr<Bill>(bills)
+    const idx = arr.findIndex(b => b.id === id)
+    bills.value = idx !== -1 ? arr.map((b, i) => i === idx ? data : b) : arr
+    await fetchDashboard()
+    return data
+  }
+
   async function markUnpaid(id: string) {
     const { data } = await api.patch<Bill>(`/bills/${id}/unpay`)
     const arr = safeArr<Bill>(bills)
@@ -253,7 +262,7 @@ export const useBillsStore = defineStore('bills', () => {
   return {
     bills, userProviders, providers, providerTemplates, dashboard, loading,
     billsHasMore, billsNextCursor,
-    fetchDashboard, fetchBills, loadMoreBills, fetchAnalytics, createBill, updateBill, markPaid, markUnpaid, deleteBill, bulkDeleteBills, copyMonth,
+    fetchDashboard, fetchBills, loadMoreBills, fetchAnalytics, createBill, updateBill, markPaid, markPartialPaid, markUnpaid, deleteBill, bulkDeleteBills, copyMonth,
     fetchProviders, fetchUserProviders, addUserProvider, updateUserProvider, deleteUserProvider,
     fetchProviderTemplates, createProviderTemplate, deleteProviderTemplate,
     scanBill, parseEmail, scanEmails, registerNotificationToken, startRealtimeSync, stopRealtimeSync,

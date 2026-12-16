@@ -521,12 +521,14 @@ func (h *BillsHandler) MarkPaid(c *gin.Context) {
 	now := time.Now()
 	bill.Status = "paid"
 	bill.PaidAt = &now
+	bill.PaidAmount = bill.Amount
 	bill.UpdatedAt = now
 	bill.ID = id
 
 	if _, err := h.bills(ctx).Doc(id).Update(ctx, []firestore.Update{
 		{Path: "status", Value: "paid"},
 		{Path: "paid_at", Value: now},
+		{Path: "paid_amount", Value: bill.Amount},
 		{Path: "updated_at", Value: now},
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not update bill"})
@@ -555,6 +557,61 @@ func (h *BillsHandler) MarkPaid(c *gin.Context) {
 			UpdatedAt:      now,
 		}
 		_, _, _ = h.bills(ctx).Add(ctx, next)
+	}
+
+	c.JSON(http.StatusOK, bill)
+}
+
+func (h *BillsHandler) MarkPartialPaid(c *gin.Context) {
+	userID := c.MustGet("user_id").(string)
+	id := c.Param("id")
+	ctx := context.Background()
+
+	var req struct {
+		PaidAmount float64 `json:"paid_amount" binding:"required,gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	doc, err := h.bills(ctx).Doc(id).Get(ctx)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		return
+	}
+	var bill models.Bill
+	doc.DataTo(&bill)
+	if !h.canWriteBill(ctx, userID, bill.UserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+
+	now := time.Now()
+	bill.PaidAmount = req.PaidAmount
+	bill.UpdatedAt = now
+	bill.ID = id
+
+	newStatus := "partial"
+	if req.PaidAmount >= bill.Amount {
+		newStatus = "paid"
+		bill.PaidAt = &now
+		bill.PaidAmount = bill.Amount
+	}
+	bill.Status = newStatus
+
+	updates := []firestore.Update{
+		{Path: "paid_amount", Value: bill.PaidAmount},
+		{Path: "status", Value: newStatus},
+		{Path: "updated_at", Value: now},
+	}
+	if newStatus == "paid" {
+		updates = append(updates, firestore.Update{Path: "paid_at", Value: now})
+	}
+
+	if _, err := h.bills(ctx).Doc(id).Update(ctx, updates); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not update bill"})
+		return
 	}
 
 	c.JSON(http.StatusOK, bill)
@@ -611,9 +668,12 @@ func (h *BillsHandler) MarkUnpaid(c *gin.Context) {
 	bill.UpdatedAt = now
 	bill.ID = id
 
+	bill.PaidAmount = 0
+
 	if _, err := h.bills(ctx).Doc(id).Update(ctx, []firestore.Update{
 		{Path: "status", Value: newStatus},
 		{Path: "paid_at", Value: nil},
+		{Path: "paid_amount", Value: 0},
 		{Path: "updated_at", Value: now},
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not update bill"})

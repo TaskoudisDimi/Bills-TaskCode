@@ -740,6 +740,24 @@ async function markUnpaid(id: string) {
   toast(locale.value === 'en' ? 'Undone' : 'Αναιρέθηκε', 'info')
 }
 
+const partialBillId = ref<string | null>(null)
+const partialAmount = ref('')
+
+function openPartialPay(bill: Bill) {
+  partialBillId.value = bill.id
+  partialAmount.value = bill.paid_amount > 0 ? String(bill.paid_amount) : ''
+}
+
+async function submitPartialPay() {
+  if (!partialBillId.value) return
+  const amt = parseFloat(partialAmount.value)
+  if (!amt || amt <= 0) return
+  await store.markPartialPaid(partialBillId.value, amt)
+  toast(locale.value === 'en' ? 'Partial payment saved' : 'Μερική πληρωμή αποθηκεύτηκε', 'success')
+  partialBillId.value = null
+  partialAmount.value = ''
+}
+
 async function deleteBill(id: string) {
   const msg = locale.value === 'en' ? 'Bill will be permanently deleted.' : 'Ο λογαριασμός θα διαγραφεί οριστικά.'
   if (!await confirm({ message: msg })) return
@@ -1104,7 +1122,7 @@ async function onQrFileSelected(event: Event) {
       <div class="flex items-center gap-2 mb-2">
         <div class="flex gap-1.5 overflow-x-auto flex-1 pb-0.5 scrollbar-none">
           <button
-            v-for="f in (['all', 'pending', 'overdue', 'paid'] as const)"
+            v-for="f in (['all', 'pending', 'overdue', 'partial', 'paid'] as const)"
             :key="f"
             @click="filterStatus = f; clearSelection()"
             class="whitespace-nowrap px-3.5 py-2 rounded-xl text-sm font-semibold transition-all shrink-0"
@@ -1112,6 +1130,7 @@ async function onQrFileSelected(event: Event) {
               all: 'bg-violet-600 text-white shadow-sm shadow-violet-900/40',
               pending: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
               overdue: 'bg-red-500/20 text-red-300 border border-red-500/30',
+              partial: 'bg-blue-500/20 text-blue-300 border border-blue-500/30',
               paid: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
             }[f] : 'bg-[#111119] text-gray-500 border border-white/[0.06] hover:border-white/[0.12] hover:text-gray-300'"
           >
@@ -1541,6 +1560,9 @@ async function onQrFileSelected(event: Event) {
                   :class="item.bill.status === 'paid' ? 'text-gray-400' : 'text-white'">
                   {{ formatAmount(item.bill.amount) }}
                 </p>
+                <p v-if="item.bill.status === 'partial'" class="text-[11px] font-semibold text-blue-400 mt-0.5 tabular-nums">
+                  -{{ formatAmount(item.bill.paid_amount) }} · {{ locale === 'el' ? 'Υπόλ.' : 'Rem.' }} {{ formatAmount(item.bill.amount - item.bill.paid_amount) }}
+                </p>
                 <p v-if="priceAlerts.has(item.bill.id)"
                   class="text-[10px] text-amber-400 font-bold mt-1.5 flex items-center justify-end gap-0.5"
                   :title="`Προηγ.: ${formatAmount(priceAlerts.get(item.bill.id)!)}`"
@@ -1631,30 +1653,73 @@ async function onQrFileSelected(event: Event) {
                 Μόνο ανάγνωση
               </div>
 
-              <!-- Primary: Mark Paid / Undo -->
-              <button
-                v-if="item.bill.status !== 'paid' && (!item.bill.shared_from || item.bill.shared_permission === 'write')"
-                @click="markPaid(item.bill.id)"
-                class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-all"
-                :class="item.bill.status === 'overdue'
-                  ? 'bg-red-500/15 text-red-300 hover:bg-red-500/25 active:scale-[0.97]'
-                  : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 active:scale-[0.97]'"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-3.5 h-3.5 shrink-0">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                </svg>
-                {{ t('bills.mark_paid') }}
-              </button>
-              <button
-                v-else-if="(!item.bill.shared_from || item.bill.shared_permission === 'write')"
-                @click="markUnpaid(item.bill.id)"
-                class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-white/[0.04] text-gray-500 hover:text-amber-300 hover:bg-amber-500/10 text-xs font-semibold transition-all active:scale-[0.97]"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5 shrink-0">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
-                </svg>
-                {{ t('bills.undo') }}
-              </button>
+              <!-- Primary: Mark Paid / Partial / Undo -->
+              <template v-if="!item.bill.shared_from || item.bill.shared_permission === 'write'">
+                <!-- Partial: show "Πλήρης" + "Αναίρεση" -->
+                <template v-if="item.bill.status === 'partial'">
+                  <button
+                    @click="markPaid(item.bill.id)"
+                    class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-xs font-bold transition-all active:scale-[0.97]"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-3.5 h-3.5 shrink-0">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                    {{ locale === 'el' ? 'Πλήρης' : 'Full pay' }}
+                  </button>
+                  <button
+                    @click="openPartialPay(item.bill)"
+                    class="w-9 h-9 flex items-center justify-center rounded-xl bg-blue-500/12 text-blue-400 hover:bg-blue-500/22 transition-all shrink-0 active:scale-[0.93]"
+                    :title="locale === 'el' ? 'Επεξεργασία μερικής' : 'Edit partial'"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
+                    </svg>
+                  </button>
+                  <button
+                    @click="markUnpaid(item.bill.id)"
+                    class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/[0.04] text-gray-500 hover:text-amber-300 hover:bg-amber-500/10 transition-all shrink-0"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+                    </svg>
+                  </button>
+                </template>
+                <!-- Unpaid/overdue: show "Πληρώθηκε" + "Μερική" -->
+                <template v-else-if="item.bill.status !== 'paid'">
+                  <button
+                    @click="markPaid(item.bill.id)"
+                    class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-all"
+                    :class="item.bill.status === 'overdue'
+                      ? 'bg-red-500/15 text-red-300 hover:bg-red-500/25 active:scale-[0.97]'
+                      : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 active:scale-[0.97]'"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-3.5 h-3.5 shrink-0">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                    {{ t('bills.mark_paid') }}
+                  </button>
+                  <button
+                    @click="openPartialPay(item.bill)"
+                    class="w-9 h-9 flex items-center justify-center rounded-xl bg-blue-500/12 text-blue-400 hover:bg-blue-500/22 transition-all shrink-0 active:scale-[0.93]"
+                    :title="locale === 'el' ? 'Μερική πληρωμή' : 'Partial payment'"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
+                    </svg>
+                  </button>
+                </template>
+                <!-- Paid: show Undo -->
+                <button
+                  v-else
+                  @click="markUnpaid(item.bill.id)"
+                  class="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-white/[0.04] text-gray-500 hover:text-amber-300 hover:bg-amber-500/10 text-xs font-semibold transition-all active:scale-[0.97]"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5 shrink-0">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+                  </svg>
+                  {{ t('bills.undo') }}
+                </button>
+              </template>
 
               <!-- Payment shortcut: IRIS or link (only when unpaid) -->
               <button
@@ -2295,6 +2360,40 @@ async function onQrFileSelected(event: Event) {
         </div>
         <p class="text-xs text-gray-500 mt-3 text-center">{{ locale === 'el' ? 'Ανίχνευση αυτόματα — δεν χρειάζεται κλικ' : 'Detection is automatic — no button press needed' }}</p>
         <p v-if="cameraScanError" class="text-red-400 text-xs mt-2 text-center">{{ cameraScanError }}</p>
+      </div>
+    </div>
+  </Teleport>
+
+  <!-- Partial Payment Modal -->
+  <Teleport to="body">
+    <div v-if="partialBillId" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 px-4 pb-4 sm:pb-0" @click.self="partialBillId = null; partialAmount = ''">
+      <div class="bg-[#111119] border border-white/[0.08] rounded-2xl shadow-2xl w-full max-w-sm p-6">
+        <h3 class="text-base font-semibold text-gray-50 mb-1">{{ locale === 'el' ? 'Μερική Πληρωμή' : 'Partial Payment' }}</h3>
+        <p class="text-xs text-gray-500 mb-5">{{ locale === 'el' ? 'Πόσο πλήρωσες;' : 'How much did you pay?' }}</p>
+        <div class="relative mb-4">
+          <input
+            v-model="partialAmount"
+            type="number"
+            step="0.01"
+            min="0.01"
+            :placeholder="locale === 'el' ? 'Ποσό €' : 'Amount €'"
+            class="w-full px-4 py-3 rounded-xl border border-white/[0.08] bg-white/[0.04] text-white text-base font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/60 focus:border-transparent transition-all"
+            @keydown.enter="submitPartialPay"
+            autofocus
+          />
+          <span class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold text-sm pointer-events-none">€</span>
+        </div>
+        <div class="flex gap-3">
+          <button
+            @click="partialBillId = null; partialAmount = ''"
+            class="flex-1 py-2.5 rounded-xl bg-white/[0.04] text-gray-400 hover:text-gray-200 text-sm font-semibold transition-colors"
+          >{{ locale === 'el' ? 'Άκυρο' : 'Cancel' }}</button>
+          <button
+            @click="submitPartialPay"
+            :disabled="!partialAmount || parseFloat(partialAmount) <= 0"
+            class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >{{ locale === 'el' ? 'Αποθήκευση' : 'Save' }}</button>
+        </div>
       </div>
     </div>
   </Teleport>

@@ -23,17 +23,18 @@ export function formatDate(date: string | null | undefined): string {
 }
 
 export function statusLabel(status: BillStatus): string {
-  const el = { pending: 'Εκκρεμής', paid: 'Πληρωμένος', overdue: 'Ληξιπρόθεσμος' }
-  const en = { pending: 'Pending', paid: 'Paid', overdue: 'Overdue' }
-  return (locale.value === 'en' ? en : el)[status]
+  const el = { pending: 'Εκκρεμής', paid: 'Πληρωμένος', overdue: 'Ληξιπρόθεσμος', partial: 'Μερική' }
+  const en = { pending: 'Pending', paid: 'Paid', overdue: 'Overdue', partial: 'Partial' }
+  return (locale.value === 'en' ? en : el)[status] ?? status
 }
 
 export function statusClass(status: BillStatus): string {
-  return {
+  return ({
     pending: 'bg-amber-400/10 text-amber-300 border border-amber-400/20',
     paid: 'bg-emerald-400/10 text-emerald-300 border border-emerald-400/20',
     overdue: 'bg-red-400/10 text-red-300 border border-red-400/20',
-  }[status]
+    partial: 'bg-blue-400/10 text-blue-300 border border-blue-400/20',
+  } as Record<string, string>)[status] ?? ''
 }
 
 export function categoryLabel(cat: string): string {

@@ -1,5 +1,5 @@
 export type ProviderCategory = 'energy' | 'water' | 'telecom' | 'streaming' | 'subscription' | 'housing' | 'finance' | 'car' | 'other'
-export type BillStatus = 'pending' | 'paid' | 'overdue'
+export type BillStatus = 'pending' | 'paid' | 'overdue' | 'partial'
 
 export interface User {
   id: string
@@ -42,6 +42,7 @@ export interface Bill {
   user_provider_id: string
   user_provider: UserProvider
   amount: number
+  paid_amount: number
   due_date: string
   issued_date: string | null
   status: BillStatus
