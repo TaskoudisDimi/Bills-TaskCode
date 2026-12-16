@@ -64,19 +64,20 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Configure Docker for GCR
-        run: gcloud auth configure-docker gcr.io --quiet
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
 
-      - name: Build & push Docker image
+      - name: Build & push Docker image (Cloud Build)
         run: |
-          IMAGE="gcr.io/billcalculator-fb2dd/cost-calculator-backend:${{ github.sha }}"
-          docker build -t "$IMAGE" ./backend
-          docker push "$IMAGE"
+          IMAGE="europe-west1-docker.pkg.dev/billcalculator-fb2dd/cloud-run-source-deploy/cost-calculator-backend:${{ github.sha }}"
+          gcloud builds submit ./backend \
+            --tag "$IMAGE" \
+            --project billcalculator-fb2dd
 
       - name: Deploy to Cloud Run
         run: |
           gcloud run deploy cost-calculator-backend \
-            --image "gcr.io/billcalculator-fb2dd/cost-calculator-backend:${{ github.sha }}" \
+            --image "europe-west1-docker.pkg.dev/billcalculator-fb2dd/cloud-run-source-deploy/cost-calculator-backend:${{ github.sha }}" \
             --region europe-west1 \
             --project billcalculator-fb2dd \
             --platform managed \
