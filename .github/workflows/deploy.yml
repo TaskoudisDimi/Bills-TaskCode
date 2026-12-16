@@ -64,20 +64,10 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Configure Docker for Artifact Registry
-        run: gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
-
-      - name: Build & push Docker image (Cloud Build)
-        run: |
-          IMAGE="europe-west1-docker.pkg.dev/billcalculator-fb2dd/cloud-run-source-deploy/cost-calculator-backend:${{ github.sha }}"
-          gcloud builds submit ./backend \
-            --tag "$IMAGE" \
-            --project billcalculator-fb2dd
-
-      - name: Deploy to Cloud Run
+      - name: Deploy to Cloud Run (source-based)
         run: |
           gcloud run deploy cost-calculator-backend \
-            --image "europe-west1-docker.pkg.dev/billcalculator-fb2dd/cloud-run-source-deploy/cost-calculator-backend:${{ github.sha }}" \
+            --source ./backend \
             --region europe-west1 \
             --project billcalculator-fb2dd \
             --platform managed \
