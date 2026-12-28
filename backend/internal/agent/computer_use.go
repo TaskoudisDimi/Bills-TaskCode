@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -156,6 +157,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		},
 	})
 
+	lastAction, repeats := "", 0
 	for i := 0; i < maxIterations; i++ {
 		select {
 		case <-ctx.Done():
@@ -280,7 +282,18 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 			break
 		}
 
-		emit("action", describeAction(action))
+		desc := describeAction(action)
+		if desc == lastAction {
+			repeats++
+		} else {
+			lastAction, repeats = desc, 0
+		}
+		if repeats >= 4 {
+			emit("error", "Το agent κόλλησε: επανέλαβε την ίδια ενέργεια χωρίς αποτέλεσμα. Ολοκλήρωσε την πληρωμή χειροκίνητα.")
+			return
+		}
+
+		emit("action", desc)
 		ss, err = executeAction(chromeCtx, action)
 		if err != nil {
 			emit("info", "Action error: "+err.Error())
@@ -305,11 +318,15 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 			}
 		}
 
-		// Add result to history
+		// Add result to history; warn the model when it is repeating itself
+		note := fmt.Sprintf("Εκτέλεσα: %s. Νέα σελίδα:", desc)
+		if repeats >= 1 {
+			note = fmt.Sprintf("Εκτέλεσα ξανά: %s, αλλά η σελίδα ΔΕΝ άλλαξε. Μην το επαναλάβεις: δοκίμασε άλλο στοιχείο, scroll ή πληκτρολόγηση, ή γράψε USER_INPUT_REQUIRED: <τι χρειάζεσαι>. Νέα σελίδα:", desc)
+		}
 		history = append(history, geminiContent{
 			Role: "user",
 			Parts: []geminiPart{
-				{Text: fmt.Sprintf("Εκτέλεσα: %s. Νέα σελίδα:", describeAction(action))},
+				{Text: note},
 				{InlineData: &geminiInlineData{MimeType: "image/jpeg", Data: ss}},
 			},
 		})
@@ -397,7 +414,7 @@ func buildSystemPrompt(cfg JobConfig) string {
 Μετά από κάθε ενέργεια θα λάβεις νέο screenshot. Γράψε ΕΝΑ action per απάντηση.
 Χρησιμοποίησε τις ακριβείς συντεταγμένες που βλέπεις στην εικόνα (1280x800 pixels).`,
 		cfg.ProviderName, cfg.Amount, rfPart, credPart, cardPart,
-		cfg.Amount, cfg.Amount, cfg.Amount)
+		cfg.Amount, cfg.Amount)
 }
 
 var jsonActionRe = regexp.MustCompile(`\{[^{}]*"action"\s*:[^{}]*\}`)
@@ -676,26 +693,26 @@ func callGemini(apiKey, system string, contents []geminiContent) (string, error)
 }
 
 func doGeminiCall(apiKey, model string, jsonBody []byte) (string, error) {
-	url := fmt.Sprintf(
-		"https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s",
-		model, apiKey,
-	)
+	// The key goes in a header, never in the URL: net/http errors include the
+	// full URL, and those errors are stored in agentJobs and shown to users.
+	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", model)
 	req, err := http.NewRequest("POST", url, bytes.NewReader(jsonBody))
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", apiKey)
 
 	client := &http.Client{Timeout: 90 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", redactSecrets(err.Error(), apiKey)
 	}
 	defer resp.Body.Close()
 
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("Gemini API %d: %s", resp.StatusCode, string(b))
+		return "", redactSecrets(fmt.Sprintf("Gemini API %d: %s", resp.StatusCode, string(b)), apiKey)
 	}
 
 	var result struct {
@@ -718,4 +735,15 @@ func doGeminiCall(apiKey, model string, jsonBody []byte) (string, error) {
 		sb.WriteString(p.Text)
 	}
 	return sb.String(), nil
+}
+
+var keyParamRe = regexp.MustCompile(`([?&]key=)[^&\s"]+`)
+
+// redactSecrets strips API keys from an error message before it can reach
+// logs, Firestore or the UI.
+func redactSecrets(msg, apiKey string) error {
+	if apiKey != "" {
+		msg = strings.ReplaceAll(msg, apiKey, "[redacted]")
+	}
+	return errors.New(keyParamRe.ReplaceAllString(msg, "${1}[redacted]"))
 }
