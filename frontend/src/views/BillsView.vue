@@ -8,6 +8,7 @@ import { useToast } from '@/composables/useToast'
 import { useLocale } from '@/composables/useLocale'
 import { useReceiptUpload } from '@/composables/useReceiptUpload'
 import SwipeRow from '@/components/SwipeRow.vue'
+import { usePaySheet } from '@/composables/usePaySheet'
 import { formatDate, formatAmount, statusLabel, statusClass, monthLabel, currentMonth } from '@/utils/format'
 import { detectProviderFromEmail } from '@/utils/emailPatterns'
 import api from '@/api/client'
@@ -33,6 +34,7 @@ const editingBill = ref<string | null>(null)
 const filterStatus = ref<BillStatus | 'all'>('all')
 const filterMember = ref<string>('all')
 const filterMonth = ref<string>(currentMonth())
+const { openPay, openHistory } = usePaySheet()
 const selected = ref<Set<string>>(new Set())
 const saving = ref(false)
 const viewMode = ref<'list' | 'history' | 'calendar'>('list')
@@ -1774,28 +1776,18 @@ async function onQrFileSelected(event: Event) {
                 </button>
               </template>
 
-              <!-- Payment shortcut: IRIS or link (only when unpaid) -->
+              <!-- Pay in 2 taps -->
               <button
-                v-if="item.bill.payment_code && item.bill.status !== 'paid'"
-                @click="payWithIRIS(item.bill)"
-                class="w-9 h-9 flex items-center justify-center rounded-xl bg-accent-500/12 text-accent-400 hover:bg-accent-500/22 transition-all shrink-0 active:scale-[0.93]"
-                :title="t('bills.pay_iris')"
+                v-if="item.bill.status !== 'paid'"
+                @click="openPay(item.bill)"
+                class="h-9 px-3 flex items-center gap-1.5 justify-center rounded-xl bg-accent-500/15 text-accent-200 hover:bg-accent-500/25 transition-all shrink-0 active:scale-[0.96] text-xs font-semibold"
+                :title="locale === 'el' ? 'Πληρωμή σε 2 πατήματα' : 'Pay in 2 taps'"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 8.25h3" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3" />
                 </svg>
+                {{ locale === 'el' ? 'Πλήρωσε' : 'Pay' }}
               </button>
-              <a
-                v-else-if="(item.bill.payment_url || item.bill.user_provider?.provider?.payment_url) && item.bill.status !== 'paid'"
-                :href="item.bill.payment_url || item.bill.user_provider?.provider?.payment_url"
-                target="_blank" rel="noopener noreferrer"
-                class="w-9 h-9 flex items-center justify-center rounded-xl bg-white/[0.04] text-gray-500 hover:text-accent-300 hover:bg-accent-500/12 transition-all shrink-0"
-                :title="locale === 'el' ? 'Πληρωμή online' : 'Pay online'"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                </svg>
-              </a>
 
               <!-- ⋯ toggle (hidden for read-only shared bills) -->
               <button
@@ -1817,6 +1809,14 @@ async function onQrFileSelected(event: Event) {
               v-if="openActionMenuId === item.bill.id"
               class="grid grid-cols-4 gap-1.5 px-3 pb-3 border-t border-white/[0.05] pt-2.5"
             >
+              <!-- Provider history -->
+              <button
+                @click="openHistory(item.bill.user_provider_id); openActionMenuId = null"
+                class="flex flex-col items-center gap-1 py-2 rounded-xl bg-white/[0.04] text-gray-300 hover:bg-white/[0.08] transition-colors text-xs font-medium"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>
+                {{ locale === 'el' ? 'Ιστορικό' : 'History' }}
+              </button>
               <!-- AI pay -->
               <button
                 @click="agentBill = item.bill; showAgentModal = true; openActionMenuId = null"

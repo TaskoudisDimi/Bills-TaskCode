@@ -10,6 +10,8 @@ import { useLocale } from '@/composables/useLocale'
 import CalculatorModal from '@/components/CalculatorModal.vue'
 import SearchModal from '@/components/SearchModal.vue'
 import AgentPayModal from '@/components/AgentPayModal.vue'
+import PaySheet from '@/components/PaySheet.vue'
+import ProviderHistory from '@/components/ProviderHistory.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -393,6 +395,8 @@ const settingsIcon = `<path stroke-linecap="round" stroke-linejoin="round" d="M9
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
         </svg>
       </RouterLink>
+      <PaySheet />
+      <ProviderHistory />
       <AgentPayModal
         v-model="showAgentModal"
         @paid="showAgentModal = false"

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted, onActivated, computed, unref } from 'vue'
+import { ref, onMounted, onActivated, computed, unref, watch } from 'vue'
 import { useBillsStore } from '@/stores/bills'
 import { useBudgetStore } from '@/stores/budget'
 import { useMembersStore } from '@/stores/members'
 import { useSettingsStore } from '@/stores/settings'
 import SwipeRow from '@/components/SwipeRow.vue'
 import OnboardingChecklist from '@/components/OnboardingChecklist.vue'
+import BillCalendar from '@/components/BillCalendar.vue'
+import { usePaySheet } from '@/composables/usePaySheet'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useLocale } from '@/composables/useLocale'
@@ -20,6 +22,25 @@ const billsStore = useBillsStore()
 const budgetStore = useBudgetStore()
 const membersStore = useMembersStore()
 const settingsStore = useSettingsStore()
+const { openPay, openHistory, paidVersion } = usePaySheet()
+
+// ── Calendar ──────────────────────────────────────────────────────────────
+const selectedDay = ref<number | null>(null)
+const monthBills = computed(() => {
+  const all = unref(billsStore.bills)
+  if (!Array.isArray(all)) return []
+  return all.filter(b => b.due_date.slice(0, 7) === month.value)
+})
+const dayBills = computed(() =>
+  selectedDay.value === null ? [] : monthBills.value.filter(b => new Date(b.due_date).getDate() === selectedDay.value),
+)
+const selectedDayLabel = computed(() => {
+  if (selectedDay.value === null) return ''
+  const [y, m] = month.value.split('-').map(Number)
+  return new Date(y!, m! - 1, selectedDay.value).toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' })
+})
+const statusText: Record<string, string> = { paid: 'Πληρώθηκε', pending: 'Εκκρεμεί', overdue: 'Ληξιπρόθεσμος', partial: 'Μερική' }
+watch(paidVersion, () => billsStore.fetchDashboard(month.value))
 
 const month = ref(currentMonth())
 const showIncomeModal = ref(false)
@@ -124,6 +145,7 @@ function shiftMonth(delta: number) {
   const [y, m] = month.value.split('-').map(Number)
   const next = new Date(y!, m! - 1 + delta, 1)
   month.value = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`
+  selectedDay.value = null
   onMonthChange()
 }
 
@@ -308,7 +330,41 @@ async function payBill(id: string) {
         </div>
       </div>
 
+      <!-- ─── Calendar ─── -->
+      <section class="bg-surface border border-white/[0.06] rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500">{{ locale === 'el' ? 'Ημερολόγιο' : 'Calendar' }}</p>
+          <button v-if="selectedDay !== null" @click="selectedDay = null" class="text-xs font-semibold text-accent-400 hover:text-accent-300">
+            {{ locale === 'el' ? 'Όλος ο μήνας' : 'Whole month' }}
+          </button>
+        </div>
+        <BillCalendar :month="month" :bills="monthBills" :selected="selectedDay" :pay-day="settingsStore.payDay" @select="selectedDay = $event" />
+
+        <!-- Selected day -->
+        <div v-if="selectedDay !== null" class="mt-4 pt-4 border-t border-white/[0.06]">
+          <p class="text-sm font-semibold text-gray-100 capitalize mb-2">{{ selectedDayLabel }}</p>
+          <p v-if="dayBills.length === 0" class="text-xs text-gray-500 py-2">{{ locale === 'el' ? 'Καμία λήξη αυτή τη μέρα.' : 'Nothing due this day.' }}</p>
+          <ul v-else class="space-y-1.5">
+            <li v-for="b in dayBills" :key="b.id">
+              <button type="button" @click="openPay(b)" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] transition-colors text-left">
+                <span class="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0"
+                  :style="{ backgroundColor: b.user_provider?.provider?.color || '#6B7280' }">
+                  {{ (b.user_provider?.nickname || b.user_provider?.provider?.name || '?').charAt(0).toUpperCase() }}
+                </span>
+                <span class="flex-1 min-w-0">
+                  <span class="block text-sm font-medium text-gray-100 truncate">{{ b.user_provider?.nickname || b.user_provider?.provider?.name }}</span>
+                  <span class="block text-[11px]" :class="b.status === 'paid' ? 'text-emerald-400' : isLate(b) ? 'text-red-400' : 'text-gray-500'">{{ statusText[b.status] }}</span>
+                </span>
+                <span class="text-sm font-bold tabular-nums" :class="b.status === 'paid' ? 'text-gray-500 line-through' : 'text-gray-100'">{{ formatAmount(b.status === 'paid' ? b.amount : owed(b)) }}</span>
+                <span v-if="b.status !== 'paid'" class="text-xs font-semibold text-accent-300 shrink-0">{{ locale === 'el' ? 'Πλήρωσε' : 'Pay' }} ›</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </section>
+
       <!-- ─── Timeline ─── -->
+      <template v-if="selectedDay === null">
       <div v-if="timeline.length === 0" class="bg-surface border border-white/[0.06] rounded-2xl p-8 text-center">
         <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 flex items-center justify-center mx-auto mb-3">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6 text-emerald-400"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
@@ -333,14 +389,15 @@ async function payBill(id: string) {
         <ul class="divide-y divide-white/[0.04]">
           <li v-for="b in g.bills" :key="b.id">
            <SwipeRow :label="locale === 'el' ? 'Πληρώθηκε' : 'Paid'" @swipe="payBill(b.id)">
-           <div class="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
+           <div class="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors cursor-pointer" @click="openPay(b)">
             <div class="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0"
               :style="{ backgroundColor: b.user_provider?.provider?.color || '#6B7280' }">
               {{ (b.user_provider?.nickname || b.user_provider?.provider?.name || '?').charAt(0).toUpperCase() }}
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-1.5 min-w-0">
-                <p class="text-sm font-semibold text-gray-100 truncate">{{ b.user_provider?.nickname || b.user_provider?.provider?.name }}</p>
+                <button type="button" @click.stop="openHistory(b.user_provider_id)" class="text-sm font-semibold text-gray-100 truncate hover:text-accent-200 hover:underline underline-offset-2 text-left"
+                  :title="locale === 'el' ? 'Ιστορικό παρόχου' : 'Provider history'">{{ b.user_provider?.nickname || b.user_provider?.provider?.name }}</button>
                 <span v-if="memberOf(b)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white shrink-0"
                   :style="{ backgroundColor: memberOf(b)!.color + 'cc' }">{{ memberOf(b)!.name }}</span>
               </div>
@@ -357,7 +414,7 @@ async function payBill(id: string) {
                 {{ priceChange(b)! > 0 ? '▲' : '▼' }} {{ Math.abs(priceChange(b)!) }}%
               </p>
             </div>
-            <button @click="payBill(b.id)"
+            <button @click.stop="payBill(b.id)"
               class="w-9 h-9 flex items-center justify-center rounded-xl border transition-colors shrink-0"
               :class="g.tone === 'red' ? 'bg-red-500/10 border-red-500/25 text-red-300 hover:bg-red-500/20' : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400 hover:bg-emerald-500/20'"
               :title="locale === 'el' ? 'Σήμανση ως πληρωμένος' : 'Mark paid'" :aria-label="locale === 'el' ? 'Σήμανση ως πληρωμένος' : 'Mark paid'">
@@ -370,8 +427,9 @@ async function payBill(id: string) {
       </section>
 
       <p v-if="timeline.length > 0" class="md:hidden text-center text-[11px] text-gray-600 -mt-1">
-        {{ locale === 'el' ? 'Σύρε δεξιά έναν λογαριασμό για να τον σημειώσεις πληρωμένο' : 'Swipe a bill right to mark it paid' }}
+        {{ locale === 'el' ? 'Πάτα έναν λογαριασμό για πληρωμή · σύρε δεξιά για «Πληρώθηκε»' : 'Tap a bill to pay · swipe right to mark paid' }}
       </p>
+      </template>
 
       <!-- ─── Έσοδα ──────────────────────────────── -->
       <div>
