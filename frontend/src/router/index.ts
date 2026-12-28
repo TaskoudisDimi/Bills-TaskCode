@@ -24,6 +24,7 @@ const router = createRouter({
         { path: 'bills', name: 'bills', component: () => import('@/views/BillsView.vue') },
         { path: 'expenses', name: 'expenses', component: () => import('@/views/ExpensesView.vue') },
         { path: 'providers', name: 'providers', component: () => import('@/views/ProvidersView.vue') },
+        { path: 'split', name: 'split', component: () => import('@/views/SplitView.vue') },
         { path: 'cards', name: 'cards', component: () => import('@/views/CardsView.vue') },
         { path: 'credentials', name: 'credentials', component: () => import('@/views/CredentialsView.vue') },
         { path: 'agent-jobs', name: 'agent-jobs', component: () => import('@/views/AgentJobsView.vue') },

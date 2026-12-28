@@ -3,6 +3,9 @@ import { ref, onMounted, onActivated, computed, unref } from 'vue'
 import { useBillsStore } from '@/stores/bills'
 import { useBudgetStore } from '@/stores/budget'
 import { useMembersStore } from '@/stores/members'
+import { useSettingsStore } from '@/stores/settings'
+import SwipeRow from '@/components/SwipeRow.vue'
+import OnboardingChecklist from '@/components/OnboardingChecklist.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useLocale } from '@/composables/useLocale'
@@ -16,6 +19,7 @@ const { t, locale } = useLocale()
 const billsStore = useBillsStore()
 const budgetStore = useBudgetStore()
 const membersStore = useMembersStore()
+const settingsStore = useSettingsStore()
 
 const month = ref(currentMonth())
 const showIncomeModal = ref(false)
@@ -53,16 +57,45 @@ function relativeDue(iso: string) {
 const owed = (b: Bill) => Math.max(0, b.amount - (b.paid_amount || 0))
 const isLate = (b: Bill) => b.status === 'overdue' || (b.status === 'partial' && daysUntil(b.due_date) < 0)
 
+// Next salary date (Prism-style "bills before payday"), only for the current month
+const nextPayday = computed<Date | null>(() => {
+  const pd = settingsStore.payDay
+  if (!pd || month.value !== currentMonth()) return null
+  const today = startOfToday()
+  const onDay = (y: number, m: number) => new Date(y, m, Math.min(pd, new Date(y, m + 1, 0).getDate()))
+  let next = onDay(today.getFullYear(), today.getMonth())
+  if (next <= today) next = onDay(today.getFullYear(), today.getMonth() + 1)
+  return next
+})
+const daysToPayday = computed(() =>
+  nextPayday.value ? Math.round((nextPayday.value.getTime() - startOfToday().getTime()) / DAY) : 0,
+)
+const paydayLabel = computed(() =>
+  nextPayday.value ? nextPayday.value.toLocaleDateString(locale.value === 'el' ? 'el-GR' : 'en-GB', { day: 'numeric', month: 'short' }) : '',
+)
+const beforePayday = (b: Bill) => !!nextPayday.value && new Date(b.due_date) < nextPayday.value
+
 const timeline = computed(() => {
   const bills = d.value?.upcoming_bills ?? []
+  const el = locale.value === 'el'
   const late = bills.filter(isLate)
   const rest = bills.filter(b => !isLate(b))
-  return [
-    { key: 'late', label: locale.value === 'el' ? 'Ληξιπρόθεσμοι' : 'Overdue', tone: 'red', bills: late },
-    { key: 'week', label: locale.value === 'el' ? 'Τις επόμενες 7 ημέρες' : 'Next 7 days', tone: 'accent', bills: rest.filter(b => daysUntil(b.due_date) <= 7) },
-    { key: 'later', label: locale.value === 'el' ? 'Αργότερα μέσα στον μήνα' : 'Later this month', tone: 'gray', bills: rest.filter(b => daysUntil(b.due_date) > 7) },
-  ].filter(g => g.bills.length > 0)
+  const groups = nextPayday.value
+    ? [
+        { key: 'late', label: el ? 'Ληξιπρόθεσμοι' : 'Overdue', tone: 'red', bills: late },
+        { key: 'before', label: el ? `Πριν τον μισθό · έως ${paydayLabel.value}` : `Before payday · until ${paydayLabel.value}`, tone: 'accent', bills: rest.filter(beforePayday) },
+        { key: 'after', label: el ? 'Μετά τον μισθό' : 'After payday', tone: 'gray', bills: rest.filter(b => !beforePayday(b)) },
+      ]
+    : [
+        { key: 'late', label: el ? 'Ληξιπρόθεσμοι' : 'Overdue', tone: 'red', bills: late },
+        { key: 'week', label: el ? 'Τις επόμενες 7 ημέρες' : 'Next 7 days', tone: 'accent', bills: rest.filter(b => daysUntil(b.due_date) <= 7) },
+        { key: 'later', label: el ? 'Αργότερα μέσα στον μήνα' : 'Later this month', tone: 'gray', bills: rest.filter(b => daysUntil(b.due_date) > 7) },
+      ]
+  return groups.filter(g => g.bills.length > 0)
 })
+const neededBeforePayday = computed(() =>
+  (d.value?.upcoming_bills ?? []).filter(b => isLate(b) || beforePayday(b)).reduce((s, b) => s + owed(b), 0),
+)
 const lateCount = computed(() => timeline.value.find(g => g.key === 'late')?.bills.length ?? 0)
 
 const paidPercent = computed(() => {
@@ -216,6 +249,8 @@ async function payBill(id: string) {
 
     <div v-else class="space-y-4">
 
+      <OnboardingChecklist v-if="month === currentMonth()" @add-income="showIncomeModal = true" />
+
       <!-- ─── Hero: what's left to pay this month ─── -->
       <div class="relative overflow-hidden rounded-2xl p-5 md:p-6 border bg-gradient-to-br from-accent-950/70 via-surface to-surface border-accent-800/25">
         <div class="absolute -top-16 -right-16 w-56 h-56 rounded-full blur-3xl pointer-events-none bg-accent-600/15" />
@@ -239,6 +274,16 @@ async function payBill(id: string) {
             {{ locale === 'el' ? 'πληρώθηκαν από' : 'paid of' }}
             {{ formatAmount((d.amount_paid ?? 0) + d.amount_bills) }} · {{ paidPercent }}%
           </p>
+        </div>
+
+        <div v-if="nextPayday" class="mt-3 flex items-center gap-2 text-xs rounded-xl px-3 py-2 bg-white/[0.04] border border-white/[0.06]">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-accent-300 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" /></svg>
+          <span class="text-gray-400">
+            {{ locale === 'el' ? 'Μέχρι τον μισθό' : 'Until payday' }}
+            <span class="text-gray-500">({{ daysToPayday === 1 ? (locale === 'el' ? 'αύριο' : 'tomorrow') : (locale === 'el' ? `σε ${daysToPayday} ημέρες` : `in ${daysToPayday} days`) }})</span>
+            {{ locale === 'el' ? 'χρειάζεσαι' : 'you need' }}
+          </span>
+          <span class="ml-auto font-bold tabular-nums" :class="neededBeforePayday > 0 ? 'text-white' : 'text-emerald-400'">{{ formatAmount(neededBeforePayday) }}</span>
         </div>
 
         <div class="grid grid-cols-3 gap-3 pt-4 mt-4 border-t border-white/[0.06]">
@@ -286,7 +331,9 @@ async function payBill(id: string) {
           </span>
         </div>
         <ul class="divide-y divide-white/[0.04]">
-          <li v-for="b in g.bills" :key="b.id" class="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
+          <li v-for="b in g.bills" :key="b.id">
+           <SwipeRow :label="locale === 'el' ? 'Πληρώθηκε' : 'Paid'" @swipe="payBill(b.id)">
+           <div class="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
             <div class="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0"
               :style="{ backgroundColor: b.user_provider?.provider?.color || '#6B7280' }">
               {{ (b.user_provider?.nickname || b.user_provider?.provider?.name || '?').charAt(0).toUpperCase() }}
@@ -316,9 +363,15 @@ async function payBill(id: string) {
               :title="locale === 'el' ? 'Σήμανση ως πληρωμένος' : 'Mark paid'" :aria-label="locale === 'el' ? 'Σήμανση ως πληρωμένος' : 'Mark paid'">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
             </button>
+           </div>
+           </SwipeRow>
           </li>
         </ul>
       </section>
+
+      <p v-if="timeline.length > 0" class="md:hidden text-center text-[11px] text-gray-600 -mt-1">
+        {{ locale === 'el' ? 'Σύρε δεξιά έναν λογαριασμό για να τον σημειώσεις πληρωμένο' : 'Swipe a bill right to mark it paid' }}
+      </p>
 
       <!-- ─── Έσοδα ──────────────────────────────── -->
       <div>

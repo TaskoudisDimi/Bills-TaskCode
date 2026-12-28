@@ -17,11 +17,12 @@ import (
 )
 
 type BillsHandler struct {
-	fs *firestore.Client
+	fs   *firestore.Client
+	push *Pusher
 }
 
-func NewBillsHandler(fs *firestore.Client) *BillsHandler {
-	return &BillsHandler{fs: fs}
+func NewBillsHandler(fs *firestore.Client, push *Pusher) *BillsHandler {
+	return &BillsHandler{fs: fs, push: push}
 }
 
 func (h *BillsHandler) bills(ctx context.Context) *firestore.CollectionRef {
@@ -193,7 +194,10 @@ type createBillRequest struct {
 	IssuedDate     *time.Time `json:"issued_date"`
 	Notes          string     `json:"notes"`
 	PaymentCode    string     `json:"payment_code"`
+	PaymentURL     string     `json:"payment_url"`
 	Recurring      bool       `json:"recurring"`
+	PaidByMemberID string     `json:"paid_by_member_id"`
+	SplitMemberIDs []string   `json:"split_member_ids"`
 }
 
 func (h *BillsHandler) CreateBill(c *gin.Context) {
@@ -233,7 +237,10 @@ func (h *BillsHandler) CreateBill(c *gin.Context) {
 		Status:         billStatus,
 		Notes:          req.Notes,
 		PaymentCode:    req.PaymentCode,
+		PaymentURL:     req.PaymentURL,
 		Recurring:      req.Recurring,
+		PaidByMemberID: req.PaidByMemberID,
+		SplitMemberIDs: req.SplitMemberIDs,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
@@ -244,6 +251,9 @@ func (h *BillsHandler) CreateBill(c *gin.Context) {
 		return
 	}
 	bill.ID = ref.ID
+	if h.push != nil {
+		go h.push.CheckPriceIncrease(bill)
+	}
 	c.JSON(http.StatusCreated, bill)
 }
 
@@ -265,16 +275,18 @@ func (h *BillsHandler) UpdateBill(c *gin.Context) {
 	}
 
 	var req struct {
-		Amount        *float64   `json:"amount"`
-		DueDate       *time.Time `json:"due_date"`
-		IssuedDate    *time.Time `json:"issued_date"`
-		Notes         *string    `json:"notes"`
-		PaymentCode   *string    `json:"payment_code"`
-		PaymentURL    *string    `json:"payment_url"`
-		PaymentCardID *string    `json:"payment_card_id"`
-		AutoPay       *bool      `json:"auto_pay"`
-		MemberID      *string    `json:"member_id"`
-		AttachmentURL *string    `json:"attachment_url"`
+		Amount         *float64   `json:"amount"`
+		DueDate        *time.Time `json:"due_date"`
+		IssuedDate     *time.Time `json:"issued_date"`
+		Notes          *string    `json:"notes"`
+		PaymentCode    *string    `json:"payment_code"`
+		PaymentURL     *string    `json:"payment_url"`
+		PaymentCardID  *string    `json:"payment_card_id"`
+		AutoPay        *bool      `json:"auto_pay"`
+		MemberID       *string    `json:"member_id"`
+		AttachmentURL  *string    `json:"attachment_url"`
+		PaidByMemberID *string    `json:"paid_by_member_id"`
+		SplitMemberIDs *[]string  `json:"split_member_ids"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -330,6 +342,15 @@ func (h *BillsHandler) UpdateBill(c *gin.Context) {
 	if req.AttachmentURL != nil {
 		bill.AttachmentURL = *req.AttachmentURL
 		updates = append(updates, firestore.Update{Path: "attachment_url", Value: *req.AttachmentURL})
+	}
+
+	if req.PaidByMemberID != nil {
+		bill.PaidByMemberID = *req.PaidByMemberID
+		updates = append(updates, firestore.Update{Path: "paid_by_member_id", Value: *req.PaidByMemberID})
+	}
+	if req.SplitMemberIDs != nil {
+		bill.SplitMemberIDs = *req.SplitMemberIDs
+		updates = append(updates, firestore.Update{Path: "split_member_ids", Value: *req.SplitMemberIDs})
 	}
 
 	if _, err := h.bills(ctx).Doc(id).Update(ctx, updates); err != nil {
@@ -414,6 +435,8 @@ func (h *BillsHandler) CopyMonth(c *gin.Context) {
 			PaymentCode:    "",
 			AttachmentURL:  "",
 			Recurring:      b.Recurring,
+			PaidByMemberID: b.PaidByMemberID,
+			SplitMemberIDs: b.SplitMemberIDs,
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}
@@ -554,6 +577,8 @@ func (h *BillsHandler) MarkPaid(c *gin.Context) {
 			Notes:          bill.Notes,
 			PaymentCode:    bill.PaymentCode,
 			Recurring:      true,
+			PaidByMemberID: bill.PaidByMemberID,
+			SplitMemberIDs: bill.SplitMemberIDs,
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}

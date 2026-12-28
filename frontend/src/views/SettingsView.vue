@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { ref, onMounted, computed, watch } from 'vue'
+import { useRouter, useRoute, RouterLink } from 'vue-router'
 import type { SharedAccess } from '@/types'
 import { updateProfile, sendPasswordResetEmail, deleteUser, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth'
-import { auth } from '@/firebase'
+import { auth, requestNotificationToken } from '@/firebase'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useBillsStore } from '@/stores/bills'
@@ -13,6 +13,60 @@ import { useLocale } from '@/composables/useLocale'
 import { detectProviderFromEmail } from '@/utils/emailPatterns'
 
 const router = useRouter()
+const route = useRoute()
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+type TabKey = 'general' | 'notifications' | 'household' | 'data'
+const tabs = computed<{ key: TabKey; label: string }[]>(() => [
+  { key: 'general', label: locale.value === 'el' ? 'Γενικά' : 'General' },
+  { key: 'notifications', label: locale.value === 'el' ? 'Ειδοποιήσεις' : 'Notifications' },
+  { key: 'household', label: locale.value === 'el' ? 'Νοικοκυριό' : 'Household' },
+  { key: 'data', label: locale.value === 'el' ? 'Δεδομένα' : 'Data' },
+])
+const isTab = (v: unknown): v is TabKey => typeof v === 'string' && ['general', 'notifications', 'household', 'data'].includes(v)
+const tab = ref<TabKey>(isTab(route.query.tab) ? route.query.tab : 'general')
+watch(() => route.query.tab, v => { if (isTab(v)) tab.value = v })
+function selectTab(k: TabKey) {
+  tab.value = k
+  router.replace({ query: { ...route.query, tab: k } })
+}
+
+// ── Pay day ───────────────────────────────────────────────────────────────────
+const savingPayDay = ref(false)
+async function savePayDay(day: number) {
+  settingsStore.payDay = day
+  savingPayDay.value = true
+  try {
+    await settingsStore.saveSettings()
+    toast(day ? `Ημέρα μισθού: ${day} του μήνα` : 'Η ημέρα μισθού αφαιρέθηκε', 'success')
+  } catch {
+    toast('Αποτυχία αποθήκευσης', 'error')
+  } finally {
+    savingPayDay.value = false
+  }
+}
+
+// ── Push permission ───────────────────────────────────────────────────────────
+const pushPermission = ref<NotificationPermission | 'unsupported'>(
+  'Notification' in window ? Notification.permission : 'unsupported',
+)
+async function togglePush() {
+  if (settingsStore.notifEnabled) {
+    settingsStore.notifEnabled = false
+    return
+  }
+  const token = await requestNotificationToken()
+  pushPermission.value = 'Notification' in window ? Notification.permission : 'unsupported'
+  if (!token) {
+    toast(pushPermission.value === 'denied'
+      ? 'Οι ειδοποιήσεις είναι μπλοκαρισμένες στον browser. Επέτρεψέ τις από τις ρυθμίσεις του site.'
+      : 'Δεν ήταν δυνατή η ενεργοποίηση ειδοποιήσεων σε αυτή τη συσκευή.', 'error', 7000)
+    return
+  }
+  await billsStore.registerNotificationToken(token)
+  settingsStore.notifEnabled = true
+  await saveNotifSettings()
+}
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const billsStore = useBillsStore()
@@ -650,12 +704,20 @@ async function confirmDeleteAccount() {
 <template>
   <div class="max-w-2xl mx-auto space-y-5">
 
-    <div class="flex items-center gap-3 mb-6">
+    <div class="flex items-center gap-3 mb-2">
       <h2 class="text-2xl font-black text-gray-50 tracking-tight">{{ t('settings.title') }}</h2>
     </div>
 
+    <div role="tablist" class="sticky top-0 z-10 -mx-1 px-1 py-2 bg-base/90 backdrop-blur flex gap-1 overflow-x-auto no-scrollbar">
+      <button v-for="tb in tabs" :key="tb.key" role="tab" :aria-selected="tab === tb.key" @click="selectTab(tb.key)"
+        class="px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors"
+        :class="tab === tb.key ? 'bg-accent-600/20 text-accent-100 ring-1 ring-accent-500/40' : 'text-gray-500 hover:text-gray-200 hover:bg-white/[0.04]'">
+        {{ tb.label }}
+      </button>
+    </div>
+
     <!-- Profile section -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'general'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.profile') }}</h3>
 
       <div class="flex items-center gap-4 mb-5">
@@ -725,8 +787,22 @@ async function confirmDeleteAccount() {
       </div>
     </section>
 
+    <!-- Pay day -->
+    <section v-show="tab === 'general'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-1">Ημέρα μισθού</h3>
+      <p class="text-xs text-gray-500 mb-4">Η αρχική σελίδα θα δείχνει ποιοι λογαριασμοί πρέπει να πληρωθούν πριν τον επόμενο μισθό και πόσα χρειάζεσαι μέχρι τότε.</p>
+      <div class="flex items-center gap-3">
+        <select :value="settingsStore.payDay" @change="savePayDay(Number(($event.target as HTMLSelectElement).value))" :disabled="savingPayDay"
+          class="px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 focus:outline-none focus:ring-2 focus:ring-accent-500">
+          <option :value="0">Δεν έχει οριστεί</option>
+          <option v-for="n in 31" :key="n" :value="n">{{ n }} του μήνα</option>
+        </select>
+        <span v-if="settingsStore.payDay > 28" class="text-[11px] text-gray-500">Σε μικρότερους μήνες μετράει η τελευταία ημέρα.</span>
+      </div>
+    </section>
+
     <!-- Notifications section -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'notifications'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.notifications') }}</h3>
 
       <div class="space-y-4">
@@ -736,8 +812,9 @@ async function confirmDeleteAccount() {
             <p class="text-xs text-gray-500 mt-0.5">{{ t('settings.push_desc') }}</p>
           </div>
           <button
-            @click="settingsStore.notifEnabled = !settingsStore.notifEnabled"
-            class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
+            @click="togglePush"
+            role="switch" :aria-checked="settingsStore.notifEnabled"
+            class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0"
             :class="settingsStore.notifEnabled ? 'bg-accent-600' : 'bg-white/[0.08]'"
           >
             <span
@@ -766,6 +843,29 @@ async function confirmDeleteAccount() {
           </div>
         </div>
 
+        <p v-if="pushPermission === 'denied'" class="text-xs text-amber-400">
+          Ο browser μπλοκάρει τις ειδοποιήσεις για αυτό το site. Επέτρεψέ τις από το εικονίδιο δίπλα στη διεύθυνση και ξαναδοκίμασε.
+        </p>
+        <p v-else-if="pushPermission === 'unsupported'" class="text-xs text-gray-500">
+          Αυτός ο browser δεν υποστηρίζει ειδοποιήσεις. Στο iPhone πρόσθεσε πρώτα την εφαρμογή στην αρχική οθόνη.
+        </p>
+
+        <div class="flex items-center justify-between pt-4 border-t border-white/[0.05]">
+          <div>
+            <p class="text-sm font-medium text-gray-200">Ειδοποίηση για αύξηση τιμής</p>
+            <p class="text-xs text-gray-500 mt-0.5">Όταν ένας νέος λογαριασμός είναι 10% ή και περισσότερο ακριβότερος από τον προηγούμενο του ίδιου παρόχου</p>
+          </div>
+          <button
+            @click="settingsStore.priceAlerts = !settingsStore.priceAlerts"
+            role="switch" :aria-checked="settingsStore.priceAlerts"
+            class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ml-4"
+            :class="settingsStore.priceAlerts ? 'bg-accent-600' : 'bg-white/[0.08]'"
+          >
+            <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"
+              :class="settingsStore.priceAlerts ? 'translate-x-6' : 'translate-x-1'" />
+          </button>
+        </div>
+
         <button
           @click="saveNotifSettings"
           :disabled="savingNotif"
@@ -777,7 +877,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Currency / Display -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'general'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.appearance') }}</h3>
       <div class="space-y-4">
         <div>
@@ -824,7 +924,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Budget limits section -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'general'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-1">
         {{ locale === 'el' ? 'Μηνιαία Όρια Κατηγορίας' : 'Monthly Category Limits' }}
       </h3>
@@ -870,7 +970,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Members section -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'household'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-start justify-between mb-4">
         <div>
           <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">{{ t('settings.members') }}</h3>
@@ -959,7 +1059,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Bank connection -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'data'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-accent-900/30 flex items-center justify-center shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-accent-400">
@@ -983,7 +1083,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Data export / import -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'data'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.export') }}</h3>
       <p class="text-sm text-gray-400 mb-4">{{ t('settings.export_desc') }}</p>
       <div class="flex flex-wrap gap-3">
@@ -1112,7 +1212,7 @@ async function confirmDeleteAccount() {
     </div>
 
     <!-- Gmail auto-import -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'data'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-start gap-3 mb-4">
         <svg viewBox="0 0 24 24" class="w-5 h-5 mt-0.5 shrink-0" fill="none">
           <path d="M3 5.5h18v13H3v-13Z" stroke="#4285F4" stroke-width="1.5" stroke-linejoin="round"/>
@@ -1201,7 +1301,7 @@ async function confirmDeleteAccount() {
     </div>
 
     <!-- Email notifications info -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+    <section v-show="tab === 'notifications'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-start gap-3">
         <div class="w-8 h-8 rounded-lg bg-accent-900/30 flex items-center justify-center shrink-0 mt-0.5">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-accent2-400">
@@ -1222,7 +1322,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Sharing section -->
-    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5 space-y-5">
+    <section v-show="tab === 'household'" class="bg-surface rounded-2xl border border-white/[0.06] p-5 space-y-5">
       <div>
         <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Κοινή Χρήση Λογαριασμών</h3>
         <p class="text-xs text-gray-500 mt-0.5">Μοιράσου τους λογαριασμούς σου με άλλο account ή δες λογαριασμούς που μοιράστηκαν μαζί σου.</p>
@@ -1348,7 +1448,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Danger zone -->
-    <section class="bg-surface rounded-2xl border border-red-950 p-5">
+    <section v-show="tab === 'general'" class="bg-surface rounded-2xl border border-red-950 p-5">
       <h3 class="text-sm font-semibold text-red-400 uppercase tracking-wide mb-4">{{ t('settings.danger') }}</h3>
       <div class="flex items-start justify-between gap-4">
         <div>

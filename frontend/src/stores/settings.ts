@@ -8,6 +8,8 @@ export interface UserSettings {
   notif_days: number
   currency: string
   budget_limits?: Record<string, number>
+  pay_day?: number
+  price_alerts?: boolean | null
 }
 
 export const useSettingsStore = defineStore('settings', () => {
@@ -15,6 +17,9 @@ export const useSettingsStore = defineStore('settings', () => {
   const notifDays = ref(3)
   const currency = ref('EUR')
   const budgetLimits = ref<Record<string, number>>({})
+  const payDay = ref(0) // 1–31, 0 = not set
+  const priceAlerts = ref(true)
+  const loaded = ref(false)
   const loading = ref(false)
 
   async function fetchSettings() {
@@ -26,6 +31,9 @@ export const useSettingsStore = defineStore('settings', () => {
       currency.value = data.currency || 'EUR'
       activeCurrency.value = data.currency || 'EUR'
       budgetLimits.value = data.budget_limits ?? {}
+      payDay.value = data.pay_day ?? 0
+      priceAlerts.value = data.price_alerts !== false
+      loaded.value = true
     } finally {
       loading.value = false
     }
@@ -37,6 +45,8 @@ export const useSettingsStore = defineStore('settings', () => {
       notif_days: notifDays.value,
       currency: currency.value,
       budget_limits: budgetLimits.value,
+      pay_day: payDay.value,
+      price_alerts: priceAlerts.value,
     })
     activeCurrency.value = currency.value
   }
@@ -45,5 +55,5 @@ export const useSettingsStore = defineStore('settings', () => {
     await api.delete('/account')
   }
 
-  return { notifEnabled, notifDays, currency, budgetLimits, loading, fetchSettings, saveSettings, deleteAccount }
+  return { notifEnabled, notifDays, currency, budgetLimits, payDay, priceAlerts, loaded, loading, fetchSettings, saveSettings, deleteAccount }
 })

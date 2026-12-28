@@ -1,6 +1,9 @@
 package router
 
 import (
+	"context"
+	"os"
+
 	"cloud.google.com/go/firestore"
 	firebasesdk "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/auth"
@@ -26,7 +29,8 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	cardsH := handlers.NewCardsHandler(fs)
 	providersH := handlers.NewProvidersHandler(fs)
 	templatesH := handlers.NewProviderTemplatesHandler(fs)
-	billsH := handlers.NewBillsHandler(fs)
+	pusher := handlers.NewPusher(fs, app)
+	billsH := handlers.NewBillsHandler(fs, pusher)
 	expensesH := handlers.NewExpensesHandler(fs)
 	incomeH := handlers.NewIncomeHandler(fs)
 	scanH := handlers.NewScanHandler(anthropicKey, fs)
@@ -42,6 +46,13 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	adminH := handlers.NewAdminHandler(fs, authClient)
 	dataH := handlers.NewDataHandler(fs, authClient)
 	sharingH := handlers.NewSharingHandler(fs)
+	settlementsH := handlers.NewSettlementsHandler(fs)
+
+	// Daily bill reminders run in-process (replaces Cloud Scheduler). Only in
+	// release mode, so a local dev server never pushes to real users.
+	if gin.Mode() == gin.ReleaseMode && os.Getenv("DAILY_REMINDERS") != "off" {
+		notifyH.StartDailyReminders(context.Background())
+	}
 
 	authMW := middleware.Auth(authClient)
 	rateMW := middleware.RateLimit()
@@ -120,6 +131,10 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.POST("/members", membersH.Create)
 		protected.PUT("/members/:id", membersH.Update)
 		protected.DELETE("/members/:id", membersH.Delete)
+
+		protected.GET("/settlements", settlementsH.List)
+		protected.POST("/settlements", settlementsH.Create)
+		protected.DELETE("/settlements/:id", settlementsH.Delete)
 
 		// Agent routes — stricter rate limit
 		agent := protected.Group("/agent")

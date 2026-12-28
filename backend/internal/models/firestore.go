@@ -52,8 +52,11 @@ type Bill struct {
 	AutoPay        bool         `json:"auto_pay" firestore:"auto_pay"`
 	Recurring      bool         `json:"recurring" firestore:"recurring"`
 	AttachmentURL  string       `json:"attachment_url" firestore:"attachment_url"`
-	CreatedAt      time.Time    `json:"created_at" firestore:"created_at"`
-	UpdatedAt      time.Time    `json:"updated_at" firestore:"updated_at"`
+	// Splitting between household members (Splitwise-style). Empty SplitMemberIDs = not split.
+	PaidByMemberID string    `json:"paid_by_member_id" firestore:"paid_by_member_id"`
+	SplitMemberIDs []string  `json:"split_member_ids" firestore:"split_member_ids"`
+	CreatedAt      time.Time `json:"created_at" firestore:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at" firestore:"updated_at"`
 	// Set at response time only (not stored in Firestore)
 	SharedFrom       string `json:"shared_from,omitempty" firestore:"-"`
 	SharedPermission string `json:"shared_permission,omitempty" firestore:"-"`
@@ -61,18 +64,18 @@ type Bill struct {
 
 // SharedAccess is stored in the "sharedAccess" collection
 type SharedAccess struct {
-	ID              string     `json:"id" firestore:"-"`
-	OwnerUID        string     `json:"owner_uid" firestore:"owner_uid"`
-	SharedWithUID   string     `json:"shared_with_uid" firestore:"shared_with_uid"`
-	OwnerDisplay    string     `json:"owner_display" firestore:"owner_display"`
-	Permission      string     `json:"permission" firestore:"permission"` // "read" | "write"
-	Status          string     `json:"status" firestore:"status"`         // "pending" | "active"
-	InviteCode      string     `json:"invite_code" firestore:"invite_code"`
-	InviteExpiresAt time.Time  `json:"invite_expires_at" firestore:"invite_expires_at"`
+	ID              string    `json:"id" firestore:"-"`
+	OwnerUID        string    `json:"owner_uid" firestore:"owner_uid"`
+	SharedWithUID   string    `json:"shared_with_uid" firestore:"shared_with_uid"`
+	OwnerDisplay    string    `json:"owner_display" firestore:"owner_display"`
+	Permission      string    `json:"permission" firestore:"permission"` // "read" | "write"
+	Status          string    `json:"status" firestore:"status"`         // "pending" | "active"
+	InviteCode      string    `json:"invite_code" firestore:"invite_code"`
+	InviteExpiresAt time.Time `json:"invite_expires_at" firestore:"invite_expires_at"`
 	// ProviderFilter holds user_provider_ids to share; empty slice means share all bills
-	ProviderFilter  []string   `json:"provider_filter" firestore:"provider_filter"`
-	CreatedAt       time.Time  `json:"created_at" firestore:"created_at"`
-	AcceptedAt      *time.Time `json:"accepted_at" firestore:"accepted_at"`
+	ProviderFilter []string   `json:"provider_filter" firestore:"provider_filter"`
+	CreatedAt      time.Time  `json:"created_at" firestore:"created_at"`
+	AcceptedAt     *time.Time `json:"accepted_at" firestore:"accepted_at"`
 }
 
 // Expense is stored in the "expenses" collection
@@ -121,16 +124,16 @@ type Card struct {
 
 // BankConnection stores the Nordigen/GoCardless bank link for a user
 type BankConnection struct {
-	ID              string    `json:"id" firestore:"-"`
-	UserID          string    `json:"user_id" firestore:"user_id"`
-	RequisitionID   string    `json:"requisition_id" firestore:"requisition_id"`
-	InstitutionID   string    `json:"institution_id" firestore:"institution_id"`
-	InstitutionName string    `json:"institution_name" firestore:"institution_name"`
-	Status          string    `json:"status" firestore:"status"` // CR, LN, RJ, ER, SU, EX
-	AccountIDs      []string  `json:"account_ids" firestore:"account_ids"`
+	ID              string     `json:"id" firestore:"-"`
+	UserID          string     `json:"user_id" firestore:"user_id"`
+	RequisitionID   string     `json:"requisition_id" firestore:"requisition_id"`
+	InstitutionID   string     `json:"institution_id" firestore:"institution_id"`
+	InstitutionName string     `json:"institution_name" firestore:"institution_name"`
+	Status          string     `json:"status" firestore:"status"` // CR, LN, RJ, ER, SU, EX
+	AccountIDs      []string   `json:"account_ids" firestore:"account_ids"`
 	LastSyncedAt    *time.Time `json:"last_synced_at" firestore:"last_synced_at"`
-	CreatedAt       time.Time `json:"created_at" firestore:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at" firestore:"updated_at"`
+	CreatedAt       time.Time  `json:"created_at" firestore:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at" firestore:"updated_at"`
 }
 
 // Income is stored in the "income" collection
@@ -143,4 +146,15 @@ type Income struct {
 	Month       string    `json:"month" firestore:"month"` // YYYY-MM
 	CreatedAt   time.Time `json:"created_at" firestore:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at" firestore:"updated_at"`
+}
+
+// Settlement records a repayment between two members, stored in "settlements"
+type Settlement struct {
+	ID           string    `json:"id" firestore:"-"`
+	UserID       string    `json:"user_id" firestore:"user_id"`
+	Month        string    `json:"month" firestore:"month"` // YYYY-MM
+	FromMemberID string    `json:"from_member_id" firestore:"from_member_id"`
+	ToMemberID   string    `json:"to_member_id" firestore:"to_member_id"`
+	Amount       float64   `json:"amount" firestore:"amount"`
+	CreatedAt    time.Time `json:"created_at" firestore:"created_at"`
 }

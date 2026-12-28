@@ -53,6 +53,8 @@ export interface Bill {
   payment_card_id: string
   auto_pay: boolean
   recurring: boolean
+  paid_by_member_id?: string
+  split_member_ids?: string[]
   attachment_url: string
   created_at: string
   updated_at: string
@@ -191,4 +193,12 @@ export interface AuthResponse {
 export interface Settings {
   user: User
   
+}
+export interface Settlement {
+  id: string
+  month: string
+  from_member_id: string
+  to_member_id: string
+  amount: number
+  created_at: string
 }

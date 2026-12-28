@@ -7,6 +7,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useLocale } from '@/composables/useLocale'
 import { useReceiptUpload } from '@/composables/useReceiptUpload'
+import SwipeRow from '@/components/SwipeRow.vue'
 import { formatDate, formatAmount, statusLabel, statusClass, monthLabel, currentMonth } from '@/utils/format'
 import { detectProviderFromEmail } from '@/utils/emailPatterns'
 import api from '@/api/client'
@@ -249,6 +250,8 @@ const form = ref({
   payment_code: '',
   payment_url: '',
   recurring: false,
+  paid_by_member_id: '',
+  split_member_ids: [] as string[],
 })
 
 // ── Computed ──────────────────────────────────────────────────────────────────
@@ -507,7 +510,20 @@ watch(() => form.value.user_provider_id, (id) => {
   if (!form.value.member_id && last.member_id) form.value.member_id = last.member_id
   if (!form.value.payment_url && last.payment_url) form.value.payment_url = last.payment_url
   form.value.recurring = last.recurring ?? form.value.recurring
+  if (form.value.split_member_ids.length === 0 && last.split_member_ids?.length) {
+    form.value.split_member_ids = [...last.split_member_ids]
+    form.value.paid_by_member_id = last.paid_by_member_id || ''
+  }
 })
+
+function toggleSplitMember(id: string) {
+  const ids = form.value.split_member_ids
+  form.value.split_member_ids = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]
+}
+function splitAll() {
+  const all = membersStore.members.map(m => m.id)
+  form.value.split_member_ids = form.value.split_member_ids.length === all.length ? [] : all
+}
 
 onUnmounted(() => {
   document.removeEventListener('click', closeActionMenus)
@@ -706,7 +722,7 @@ async function parseEmail() {
 
 function openCreate() {
   editingBill.value = null
-  form.value = { user_provider_id: '', member_id: '', amount: '', due_date: '', issued_date: '', notes: '', payment_code: '', payment_url: '', recurring: false }
+  form.value = { user_provider_id: '', member_id: '', amount: '', due_date: '', issued_date: '', notes: '', payment_code: '', payment_url: '', recurring: false, paid_by_member_id: '', split_member_ids: [] }
   scanError.value = ''
   qrScanError.value = ''
   showModal.value = true
@@ -726,6 +742,8 @@ function openEdit(id: string) {
     payment_code: bill.payment_code || '',
     payment_url: bill.payment_url || '',
     recurring: bill.recurring ?? false,
+    paid_by_member_id: bill.paid_by_member_id || '',
+    split_member_ids: [...(bill.split_member_ids ?? [])],
   }
   scanError.value = ''
   qrScanError.value = ''
@@ -743,6 +761,9 @@ async function submitForm() {
     notes: form.value.notes,
     payment_code: form.value.payment_code,
     payment_url: form.value.payment_url,
+    // Splitting needs at least two people; otherwise clear it
+    split_member_ids: form.value.split_member_ids.length >= 2 ? form.value.split_member_ids : [],
+    paid_by_member_id: form.value.split_member_ids.length >= 2 ? (form.value.paid_by_member_id || form.value.member_id || '') : '',
   }
   try {
     if (editingBill.value) {
@@ -1524,8 +1545,11 @@ async function onQrFileSelected(event: Event) {
           </button>
 
           <!-- Bill card -->
+          <SwipeRow v-else-if="item.bill" class="rounded-2xl"
+            :disabled="item.bill.status === 'paid' || item.bill.shared_permission === 'read' || selectionMode"
+            :label="locale === 'el' ? 'Πληρώθηκε' : 'Paid'" @swipe="markPaid(item.bill.id)">
           <div
-            v-else-if="item.bill"
+            
             class="rounded-2xl border overflow-hidden transition-all duration-150"
             :class="selected.has(item.bill.id)
               ? 'bg-accent-950/20 border-accent-600/30'
@@ -1852,6 +1876,7 @@ async function onQrFileSelected(event: Event) {
               </button>
             </div>
           </div>
+          </SwipeRow>
 
         </template>
       </div>
@@ -2133,6 +2158,42 @@ async function onQrFileSelected(event: Event) {
                 <span class="w-4 h-4 rounded-full shrink-0" :style="{ backgroundColor: m.color }" />
                 {{ m.name }}
               </button>
+            </div>
+          </div>
+
+          <!-- Split between members (Splitwise-style) -->
+          <div v-if="membersStore.members.length >= 2" class="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-sm font-medium text-gray-300">{{ locale === 'el' ? 'Μοιρασιά' : 'Split' }}</p>
+                <p class="text-[11px] text-gray-500">{{ locale === 'el' ? 'Διάλεξε ποιοι μοιράζονται τον λογαριασμό' : 'Pick who shares this bill' }}</p>
+              </div>
+              <button type="button" @click="splitAll" class="text-xs font-semibold text-accent-400 hover:text-accent-300">
+                {{ form.split_member_ids.length === membersStore.members.length ? (locale === 'el' ? 'Κανείς' : 'None') : (locale === 'el' ? 'Όλοι' : 'Everyone') }}
+              </button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button v-for="m in membersStore.members" :key="m.id" type="button" @click="toggleSplitMember(m.id)"
+                class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors"
+                :class="form.split_member_ids.includes(m.id) ? 'border-accent-500/60 bg-accent-500/15 text-accent-100' : 'border-white/[0.08] text-gray-500 hover:text-gray-300'">
+                <span class="w-3.5 h-3.5 rounded-full shrink-0" :style="{ backgroundColor: m.color }" />
+                {{ m.name }}
+                <svg v-if="form.split_member_ids.includes(m.id)" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor" class="w-3 h-3"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+              </button>
+            </div>
+            <div v-if="form.split_member_ids.length >= 2">
+              <p class="text-[11px] text-gray-500 mb-1.5">
+                {{ locale === 'el' ? 'Πλήρωσε' : 'Paid by' }}
+                <span v-if="form.amount" class="text-gray-400">· {{ formatAmount(parseFloat(form.amount) / form.split_member_ids.length) }} {{ locale === 'el' ? 'ο καθένας' : 'each' }}</span>
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <button v-for="m in membersStore.members" :key="m.id" type="button" @click="form.paid_by_member_id = m.id"
+                  class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors"
+                  :class="(form.paid_by_member_id || form.member_id) === m.id ? 'border-transparent text-white' : 'border-white/[0.08] text-gray-500 hover:text-gray-300'"
+                  :style="(form.paid_by_member_id || form.member_id) === m.id ? { backgroundColor: m.color } : {}">
+                  {{ m.name }}
+                </button>
+              </div>
             </div>
           </div>
 

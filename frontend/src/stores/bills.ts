@@ -62,7 +62,10 @@ export const useBillsStore = defineStore('bills', () => {
     issued_date?: string
     notes?: string
     payment_code?: string
+    payment_url?: string
     recurring?: boolean
+    paid_by_member_id?: string
+    split_member_ids?: string[]
   }) {
     const { data } = await api.post<Bill>('/bills', payload)
     const arr = safeArr<Bill>(bills)
@@ -70,7 +73,7 @@ export const useBillsStore = defineStore('bills', () => {
     return data
   }
 
-  async function updateBill(id: string, payload: Partial<Pick<Bill, 'amount' | 'due_date' | 'issued_date' | 'notes' | 'payment_code' | 'payment_url' | 'member_id' | 'attachment_url'>>) {
+  async function updateBill(id: string, payload: Partial<Pick<Bill, 'amount' | 'due_date' | 'issued_date' | 'notes' | 'payment_code' | 'payment_url' | 'member_id' | 'attachment_url' | 'paid_by_member_id' | 'split_member_ids'>>) {
     const { data } = await api.put<Bill>(`/bills/${id}`, payload)
     const arr = safeArr<Bill>(bills)
     const idx = arr.findIndex(b => b.id === id)

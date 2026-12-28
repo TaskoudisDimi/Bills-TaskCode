@@ -23,6 +23,10 @@ type UserSettings struct {
 	NotifDays    int                `json:"notif_days" firestore:"notif_days"`
 	Currency     string             `json:"currency" firestore:"currency"`
 	BudgetLimits map[string]float64 `json:"budget_limits" firestore:"budget_limits"`
+	// PayDay is the day of month (1–31) salary arrives; 0 = not set.
+	PayDay int `json:"pay_day" firestore:"pay_day"`
+	// PriceAlerts: nil (never set) means enabled.
+	PriceAlerts *bool `json:"price_alerts" firestore:"price_alerts"`
 }
 
 func (h *SettingsHandler) GetSettings(c *gin.Context) {
@@ -65,6 +69,9 @@ func (h *SettingsHandler) UpdateSettings(c *gin.Context) {
 	if req.NotifDays <= 0 {
 		req.NotifDays = 3
 	}
+	if req.PayDay < 0 || req.PayDay > 31 {
+		req.PayDay = 0
+	}
 
 	if _, err := h.fs.Collection("userSettings").Doc(userID).Set(ctx, req); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -78,7 +85,7 @@ func (h *SettingsHandler) DeleteAccount(c *gin.Context) {
 	userID := c.MustGet("user_id").(string)
 	ctx := context.Background()
 
-	collections := []string{"bills", "userProviders", "userProviderTemplates", "expenses", "income", "fcmTokens", "members", "bankConnections"}
+	collections := []string{"bills", "userProviders", "userProviderTemplates", "expenses", "income", "fcmTokens", "members", "bankConnections", "settlements"}
 
 	for _, col := range collections {
 		docs, err := h.fs.Collection(col).Where("user_id", "==", userID).Documents(ctx).GetAll()
