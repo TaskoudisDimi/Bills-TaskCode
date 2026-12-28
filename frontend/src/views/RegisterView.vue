@@ -43,13 +43,13 @@ async function submit() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#0d1117] flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
-    <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[360px] bg-violet-950/50 rounded-full blur-3xl pointer-events-none" aria-hidden="true" />
+  <div class="min-h-screen bg-panel flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
+    <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[360px] bg-accent-950/50 rounded-full blur-3xl pointer-events-none" aria-hidden="true" />
 
     <div class="relative w-full max-w-[360px]">
       <!-- Logo -->
       <div class="flex flex-col items-center mb-8">
-        <div class="w-12 h-12 bg-violet-600 rounded-2xl flex items-center justify-center mb-3 shadow-xl shadow-violet-600/25">
+        <div class="w-12 h-12 bg-accent-600 rounded-2xl flex items-center justify-center mb-3 shadow-xl shadow-accent-600/25">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="white" class="w-6 h-6">
             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
           </svg>
@@ -59,7 +59,7 @@ async function submit() {
       </div>
 
       <!-- Card -->
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl p-7 shadow-2xl">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl p-7 shadow-2xl">
         <h2 class="text-base font-semibold text-white mb-5">{{ t('register.title') }}</h2>
 
         <!-- Google -->
@@ -92,7 +92,7 @@ async function submit() {
               type="text"
               required
               autofocus
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               :placeholder="t('register.name_placeholder')"
             />
           </div>
@@ -103,7 +103,7 @@ async function submit() {
               v-model="email"
               type="email"
               required
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="you@example.com"
             />
           </div>
@@ -115,7 +115,7 @@ async function submit() {
               type="password"
               required
               minlength="8"
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               :placeholder="t('register.password_placeholder')"
             />
           </div>
@@ -130,7 +130,7 @@ async function submit() {
           <button
             type="submit"
             :disabled="loading"
-            class="w-full bg-violet-600 hover:bg-violet-500 active:bg-violet-700 disabled:opacity-55 text-white font-semibold py-2.5 rounded-xl transition-colors text-sm shadow-lg shadow-violet-600/15 mt-1"
+            class="w-full bg-accent-600 hover:bg-accent-500 active:bg-accent-700 disabled:opacity-55 text-white font-semibold py-2.5 rounded-xl transition-colors text-sm shadow-lg shadow-accent-600/15 mt-1"
           >
             {{ loading ? t('register.submitting') : t('register.submit') }}
           </button>
@@ -138,7 +138,7 @@ async function submit() {
 
         <p class="text-center text-sm text-gray-500 mt-6">
           {{ t('register.has_account') }}
-          <RouterLink to="/login" class="text-violet-400 hover:text-violet-300 font-medium transition-colors">{{ t('register.login_link') }}</RouterLink>
+          <RouterLink to="/login" class="text-accent-400 hover:text-accent-300 font-medium transition-colors">{{ t('register.login_link') }}</RouterLink>
         </p>
       </div>
     </div>

@@ -67,7 +67,7 @@ function eventColor(type: string): string {
   if (type === 'success') return 'text-emerald-400'
   if (type === 'error') return 'text-red-400'
   if (type === 'otp_required') return 'text-amber-400'
-  if (type === 'agent_message') return 'text-violet-300'
+  if (type === 'agent_message') return 'text-accent-300'
   return 'text-gray-400'
 }
 </script>
@@ -77,8 +77,8 @@ function eventColor(type: string): string {
 
     <!-- Header -->
     <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl flex items-center justify-center bg-violet-600/20 border border-violet-500/30 shrink-0">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-violet-400">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center bg-accent-600/20 border border-accent-500/30 shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-accent-400">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z" />
         </svg>
       </div>
@@ -121,7 +121,7 @@ function eventColor(type: string): string {
           />
 
           <!-- Provider initial -->
-          <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-violet-600/20 text-violet-300 text-xs font-black">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-accent-600/20 text-accent-300 text-xs font-black">
             {{ (job.provider_name || '?').charAt(0).toUpperCase() }}
           </div>
 

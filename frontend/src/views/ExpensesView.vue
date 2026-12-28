@@ -193,14 +193,14 @@ async function remove(id: string) {
         <div class="relative">
           <button
             @click.stop="showExpenseMenu = !showExpenseMenu"
-            class="flex items-center justify-center w-10 h-10 rounded-xl border border-white/[0.06] bg-[#111119] text-gray-500 hover:text-gray-300 hover:border-white/[0.12] transition-all"
+            class="flex items-center justify-center w-10 h-10 rounded-xl border border-white/[0.06] bg-surface text-gray-500 hover:text-gray-300 hover:border-white/[0.12] transition-all"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
             </svg>
           </button>
           <div v-if="showExpenseMenu" class="fixed inset-0 z-20" @click="showExpenseMenu = false" />
-          <div v-if="showExpenseMenu" class="absolute right-0 top-12 z-30 w-48 bg-[#111119] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden p-1.5 space-y-0.5" @click.stop>
+          <div v-if="showExpenseMenu" class="absolute right-0 top-12 z-30 w-48 bg-surface border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden p-1.5 space-y-0.5" @click.stop>
             <button
               @click="exportExpensesCSV(); showExpenseMenu = false"
               :disabled="expCsvExporting"
@@ -227,7 +227,7 @@ async function remove(id: string) {
 
         <button
           @click="openCreate"
-          class="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-violet-900/40 active:scale-[0.97]"
+          class="flex items-center gap-2 bg-gradient-to-r from-accent-600 to-accent2-600 hover:from-accent-500 hover:to-accent2-500 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-all shadow-sm shadow-accent-900/40 active:scale-[0.97]"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -238,9 +238,9 @@ async function remove(id: string) {
     </div>
 
     <!-- ── Summary card ─────────────────────────────────────────── -->
-    <div class="relative overflow-hidden rounded-2xl p-5 border bg-gradient-to-br from-violet-950/80 via-purple-950/40 to-[#111119] border-violet-800/25">
-      <div class="absolute -top-14 -right-14 w-48 h-48 rounded-full blur-3xl pointer-events-none bg-violet-600/15" />
-      <div class="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-violet-500/20 to-transparent" />
+    <div class="relative overflow-hidden rounded-2xl p-5 border bg-gradient-to-br from-accent-950/80 via-accent2-950/40 to-surface border-accent-800/25">
+      <div class="absolute -top-14 -right-14 w-48 h-48 rounded-full blur-3xl pointer-events-none bg-accent-600/15" />
+      <div class="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-accent-500/20 to-transparent" />
 
       <div class="flex items-start justify-between mb-4">
         <div>
@@ -277,21 +277,21 @@ async function remove(id: string) {
     <!-- ── Period selector ───────────────────────────────────────── -->
     <div class="space-y-2.5">
       <!-- Month / Range toggle -->
-      <div class="flex gap-1 p-1 bg-[#111119] border border-white/[0.06] rounded-xl">
+      <div class="flex gap-1 p-1 bg-surface border border-white/[0.06] rounded-xl">
         <button @click="filterMode = 'month'"
           class="flex-1 h-9 rounded-lg text-sm font-semibold transition-all"
-          :class="filterMode === 'month' ? 'bg-violet-600 text-white shadow-sm shadow-violet-900/40' : 'text-gray-500 hover:text-gray-300'">
+          :class="filterMode === 'month' ? 'bg-accent-600 text-white shadow-sm shadow-accent-900/40' : 'text-gray-500 hover:text-gray-300'">
           {{ locale === 'el' ? 'Μήνας' : 'Month' }}
         </button>
         <button @click="filterMode = 'range'"
           class="flex-1 h-9 rounded-lg text-sm font-semibold transition-all"
-          :class="filterMode === 'range' ? 'bg-violet-600 text-white shadow-sm shadow-violet-900/40' : 'text-gray-500 hover:text-gray-300'">
+          :class="filterMode === 'range' ? 'bg-accent-600 text-white shadow-sm shadow-accent-900/40' : 'text-gray-500 hover:text-gray-300'">
           {{ locale === 'el' ? 'Εύρος' : 'Range' }}
         </button>
       </div>
 
       <!-- Month navigation -->
-      <div v-if="filterMode === 'month'" class="flex items-center bg-[#111119] border border-white/[0.06] rounded-xl">
+      <div v-if="filterMode === 'month'" class="flex items-center bg-surface border border-white/[0.06] rounded-xl">
         <button @click="prevMonth" class="w-11 h-11 flex items-center justify-center rounded-l-xl hover:bg-white/[0.06] text-gray-400 hover:text-white transition-colors shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -309,11 +309,11 @@ async function remove(id: string) {
       <div v-else class="space-y-2">
         <div class="grid grid-cols-2 gap-2">
           <input v-model="dateFrom" type="date"
-            class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/60 focus:border-transparent transition-all [color-scheme:dark]"
-            :class="dateFrom ? 'border-violet-500/40 text-gray-200' : ''" />
+            class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/60 focus:border-transparent transition-all [color-scheme:dark]"
+            :class="dateFrom ? 'border-accent-500/40 text-gray-200' : ''" />
           <input v-model="dateTo" type="date"
-            class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/60 focus:border-transparent transition-all [color-scheme:dark]"
-            :class="dateTo ? 'border-violet-500/40 text-gray-200' : ''" />
+            class="w-full px-3 py-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/60 focus:border-transparent transition-all [color-scheme:dark]"
+            :class="dateTo ? 'border-accent-500/40 text-gray-200' : ''" />
         </div>
         <button v-if="dateFrom || dateTo" @click="dateFrom = ''; dateTo = ''"
           class="w-full h-9 flex items-center justify-center gap-2 rounded-xl border border-white/[0.06] text-sm text-gray-400 hover:text-gray-200 hover:border-white/[0.1] transition-colors">
@@ -334,11 +334,11 @@ async function remove(id: string) {
         class="px-4 py-2 rounded-xl text-sm font-semibold transition-all"
         :class="filterStatus === f
           ? f === 'all'
-            ? 'bg-violet-600 text-white shadow-sm shadow-violet-900/40'
+            ? 'bg-accent-600 text-white shadow-sm shadow-accent-900/40'
             : f === 'planned'
             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
             : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-          : 'bg-[#111119] text-gray-500 border border-white/[0.06] hover:border-white/[0.12] hover:text-gray-300'"
+          : 'bg-surface text-gray-500 border border-white/[0.06] hover:border-white/[0.12] hover:text-gray-300'"
       >
         {{ f === 'all' ? t('expenses.all_filter') : expenseStatusLabel(f) }}
       </button>
@@ -346,18 +346,18 @@ async function remove(id: string) {
 
     <!-- ── Loading ─────────────────────────────────────────────── -->
     <div v-if="loading" class="space-y-3">
-      <div v-for="i in 3" :key="i" class="bg-[#111119] rounded-2xl border border-white/[0.06] h-20 animate-pulse" />
+      <div v-for="i in 3" :key="i" class="bg-surface rounded-2xl border border-white/[0.06] h-20 animate-pulse" />
     </div>
 
     <!-- ── Empty state ─────────────────────────────────────────── -->
-    <div v-else-if="filtered.length === 0" class="text-center py-16 bg-[#111119] rounded-2xl border border-dashed border-white/[0.08]">
-      <div class="w-14 h-14 rounded-2xl bg-violet-900/20 flex items-center justify-center mx-auto mb-4">
+    <div v-else-if="filtered.length === 0" class="text-center py-16 bg-surface rounded-2xl border border-dashed border-white/[0.08]">
+      <div class="w-14 h-14 rounded-2xl bg-accent-900/20 flex items-center justify-center mx-auto mb-4">
         <span class="text-2xl">🛍️</span>
       </div>
       <p class="text-sm font-semibold text-gray-300 mb-1">{{ t('expenses.no_expenses') }}</p>
       <p class="text-xs text-gray-600 mb-5">{{ locale === 'el' ? 'Πρόσθεσε αγορές για τον μήνα' : 'Add your planned expenses' }}</p>
       <button @click="openCreate"
-        class="inline-flex items-center gap-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white text-sm font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-violet-900/30">
+        class="inline-flex items-center gap-2 bg-gradient-to-r from-accent-600 to-accent2-600 hover:from-accent-500 hover:to-accent2-500 text-white text-sm font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-accent-900/30">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
         </svg>
@@ -379,7 +379,7 @@ async function remove(id: string) {
         </div>
 
         <!-- Items -->
-        <div class="rounded-2xl border border-white/[0.06] bg-[#111119] divide-y divide-white/[0.04] overflow-hidden">
+        <div class="rounded-2xl border border-white/[0.06] bg-surface divide-y divide-white/[0.04] overflow-hidden">
           <div
             v-for="e in group.items"
             :key="e.id"
@@ -388,7 +388,7 @@ async function remove(id: string) {
             <!-- Category icon -->
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 mt-0.5"
-              :class="e.status === 'bought' ? 'bg-emerald-900/20' : 'bg-violet-900/20'"
+              :class="e.status === 'bought' ? 'bg-emerald-900/20' : 'bg-accent-900/20'"
             >
               {{ group.icon }}
             </div>
@@ -438,7 +438,7 @@ async function remove(id: string) {
                 </span>
                 <div class="flex-1" />
                 <button @click="openEdit(e)"
-                  class="w-9 h-9 flex items-center justify-center rounded-xl text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 active:scale-[0.95] transition-all">
+                  class="w-9 h-9 flex items-center justify-center rounded-xl text-gray-600 hover:text-accent-400 hover:bg-accent-500/10 active:scale-[0.95] transition-all">
                   <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" />
                   </svg>
@@ -461,7 +461,7 @@ async function remove(id: string) {
       class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 px-4 pb-4 sm:pb-0"
       @click.self="showModal = false; editingExpense = null"
     >
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-md p-6">
         <h3 class="text-base font-semibold text-gray-50 mb-5">
           {{ editingExpense ? (locale === 'el' ? 'Επεξεργασία αγοράς' : 'Edit expense') : t('expenses.modal_title') }}
         </h3>
@@ -470,7 +470,7 @@ async function remove(id: string) {
           <div>
             <label class="block text-xs font-medium text-gray-400 mb-1.5">{{ t('expenses.what_to_buy') }}</label>
             <input v-model="form.name" type="text" required autofocus
-              class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="π.χ. Βιβλιοθήκη BILLY" />
           </div>
 
@@ -478,13 +478,13 @@ async function remove(id: string) {
             <div>
               <label class="block text-xs font-medium text-gray-400 mb-1.5">{{ t('expenses.amount') }}</label>
               <input v-model="form.amount" type="number" step="0.01" min="0" required
-                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
                 placeholder="0.00" />
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-400 mb-1.5">{{ t('expenses.category') }}</label>
               <select v-model="form.category"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all">
+                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all">
                 <option v-for="c in categories" :key="c.value" :value="c.value">{{ c.label }}</option>
               </select>
             </div>
@@ -525,20 +525,20 @@ async function remove(id: string) {
             <div>
               <label class="block text-xs font-medium text-gray-400 mb-1.5">{{ t('expenses.store_label') }}</label>
               <input v-model="form.store" type="text"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
                 placeholder="π.χ. IKEA" />
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-400 mb-1.5">{{ t('expenses.date') }}</label>
               <input v-model="form.planned_date" type="date"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all [color-scheme:dark]" />
+                class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all [color-scheme:dark]" />
             </div>
           </div>
 
           <div>
             <label class="block text-xs font-medium text-gray-400 mb-1.5">{{ t('common.notes') }}</label>
             <input v-model="form.notes" type="text"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               :placeholder="t('common.optional')" />
           </div>
 
@@ -548,7 +548,7 @@ async function remove(id: string) {
               {{ t('common.cancel') }}
             </button>
             <button type="submit"
-              class="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white text-sm font-bold transition-all shadow-sm shadow-violet-900/30">
+              class="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-accent-600 to-accent2-600 hover:from-accent-500 hover:to-accent2-500 text-white text-sm font-bold transition-all shadow-sm shadow-accent-900/30">
               {{ editingExpense ? (locale === 'el' ? 'Αποθήκευση' : 'Save') : t('expenses.add') }}
             </button>
           </div>

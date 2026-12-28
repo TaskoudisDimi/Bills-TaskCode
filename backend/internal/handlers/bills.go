@@ -535,8 +535,9 @@ func (h *BillsHandler) MarkPaid(c *gin.Context) {
 		return
 	}
 
-	// Auto-create next month's bill for recurring bills
-	if bill.Recurring {
+	// Auto-create next month's bill for recurring bills, unless an earlier
+	// pay → undo → pay cycle already created it.
+	if bill.Recurring && !h.hasBillOnDay(ctx, bill.UserID, bill.UserProviderID, nextMonthDay(bill.DueDate)) {
 		nextDue := nextMonthDay(bill.DueDate)
 		nextStatus := "pending"
 		if now.After(nextDue) {
@@ -560,6 +561,26 @@ func (h *BillsHandler) MarkPaid(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, bill)
+}
+
+func (h *BillsHandler) hasBillOnDay(ctx context.Context, userID, userProviderID string, day time.Time) bool {
+	docs, err := h.bills(ctx).
+		Where("user_id", "==", userID).
+		Where("user_provider_id", "==", userProviderID).
+		Documents(ctx).GetAll()
+	if err != nil {
+		return false
+	}
+	y, m, d := day.Date()
+	for _, doc := range docs {
+		var b models.Bill
+		doc.DataTo(&b)
+		by, bm, bd := b.DueDate.Date()
+		if by == y && bm == m && bd == d {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *BillsHandler) MarkPartialPaid(c *gin.Context) {
@@ -823,7 +844,7 @@ func (h *BillsHandler) Dashboard(c *gin.Context) {
 		return
 	}
 	var totalPending, totalOverdue, totalPaid int64
-	var amountBills, amountOverdue float64
+	var amountBills, amountOverdue, amountPaid float64
 	upcoming := make([]models.Bill, 0)
 	batch := h.fs.Batch()
 	hasBatch := false
@@ -845,18 +866,37 @@ func (h *BillsHandler) Dashboard(c *gin.Context) {
 			continue
 		}
 
+		owed := b.Amount - b.PaidAmount
+		if owed < 0 {
+			owed = 0
+		}
+		amountPaid += b.PaidAmount
+
 		switch b.Status {
 		case "pending":
 			totalPending++
-			amountBills += b.Amount
+			amountBills += owed
+			upcoming = append(upcoming, b)
+		case "partial":
+			// Partial bills keep their status but count as overdue once past due.
+			amountBills += owed
+			if now.After(b.DueDate) {
+				totalOverdue++
+				amountOverdue += owed
+			} else {
+				totalPending++
+			}
 			upcoming = append(upcoming, b)
 		case "overdue":
 			totalOverdue++
-			amountBills += b.Amount
-			amountOverdue += b.Amount
+			amountBills += owed
+			amountOverdue += owed
 			upcoming = append(upcoming, b)
 		case "paid":
 			totalPaid++
+			if b.PaidAmount == 0 {
+				amountPaid += b.Amount // bills paid before paid_amount existed
+			}
 		}
 	}
 	if hasBatch {
@@ -871,10 +911,6 @@ func (h *BillsHandler) Dashboard(c *gin.Context) {
 			}
 		}
 	}
-	if len(upcoming) > 5 {
-		upcoming = upcoming[:5]
-	}
-
 	// Income for month
 	incomeDocs, err := h.fs.Collection("income").
 		Where("user_id", "==", userID).
@@ -912,7 +948,7 @@ func (h *BillsHandler) Dashboard(c *gin.Context) {
 		}
 	}
 
-	remaining := totalIncome - amountBills - amountExpensesPlanned
+	remaining := totalIncome - amountPaid - amountBills - amountExpensesPlanned
 
 	c.JSON(http.StatusOK, gin.H{
 		"month":                   month,
@@ -922,6 +958,7 @@ func (h *BillsHandler) Dashboard(c *gin.Context) {
 		"total_paid":              totalPaid,
 		"amount_bills":            amountBills,
 		"amount_overdue":          amountOverdue,
+		"amount_paid":             amountPaid,
 		"amount_expenses_planned": amountExpensesPlanned,
 		"total_expenses_planned":  int64(len(plannedExpenses)),
 		"remaining":               remaining,

@@ -21,9 +21,9 @@ const { toast } = useToast()
 const { t, locale, setLocale } = useLocale()
 
 // Members
-const memberColors = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6']
+const memberColors = ['#14b8a6', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6']
 const newMemberName = ref('')
-const newMemberColor = ref('#6366f1')
+const newMemberColor = ref('#14b8a6')
 const addingMember = ref(false)
 const editingMemberID = ref<string | null>(null)
 const editingMemberName = ref('')
@@ -35,7 +35,7 @@ async function addMember() {
   try {
     await membersStore.createMember(newMemberName.value.trim(), newMemberColor.value)
     newMemberName.value = ''
-    newMemberColor.value = '#6366f1'
+    newMemberColor.value = '#14b8a6'
     toast(locale.value === 'en' ? 'Member added' : 'Το μέλος προστέθηκε', 'success')
   } catch {
     toast(locale.value === 'en' ? 'Failed to add member' : 'Αποτυχία προσθήκης μέλους', 'error')
@@ -655,11 +655,11 @@ async function confirmDeleteAccount() {
     </div>
 
     <!-- Profile section -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.profile') }}</h3>
 
       <div class="flex items-center gap-4 mb-5">
-        <div class="w-14 h-14 rounded-2xl bg-violet-600 flex items-center justify-center text-white text-xl font-bold shrink-0">
+        <div class="w-14 h-14 rounded-2xl bg-accent-600 flex items-center justify-center text-white text-xl font-bold shrink-0">
           {{ userInitials }}
         </div>
         <div>
@@ -676,12 +676,12 @@ async function confirmDeleteAccount() {
               v-model="displayName"
               type="text"
               :placeholder="t('settings.name_placeholder')"
-              class="flex-1 px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="flex-1 px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
             />
             <button
               @click="saveProfile"
               :disabled="savingProfile || !displayName.trim()"
-              class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition-colors disabled:opacity-50"
+              class="px-4 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium transition-colors disabled:opacity-50"
             >
               {{ savingProfile ? '…' : t('settings.save_profile') }}
             </button>
@@ -702,7 +702,7 @@ async function confirmDeleteAccount() {
           <button
             @click="sendPasswordReset"
             :disabled="resetEmailSent"
-            class="flex items-center gap-2 text-sm text-violet-400 hover:text-violet-300 disabled:text-gray-500 transition-colors font-medium"
+            class="flex items-center gap-2 text-sm text-accent-400 hover:text-accent-300 disabled:text-gray-500 transition-colors font-medium"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
               <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
@@ -726,7 +726,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Notifications section -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.notifications') }}</h3>
 
       <div class="space-y-4">
@@ -738,7 +738,7 @@ async function confirmDeleteAccount() {
           <button
             @click="settingsStore.notifEnabled = !settingsStore.notifEnabled"
             class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
-            :class="settingsStore.notifEnabled ? 'bg-violet-600' : 'bg-white/[0.08]'"
+            :class="settingsStore.notifEnabled ? 'bg-accent-600' : 'bg-white/[0.08]'"
           >
             <span
               class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"
@@ -758,7 +758,7 @@ async function confirmDeleteAccount() {
               @click="settingsStore.notifDays = days"
               class="px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors"
               :class="settingsStore.notifDays === days
-                ? 'bg-violet-600 border-violet-600 text-white'
+                ? 'bg-accent-600 border-accent-600 text-white'
                 : 'border-white/[0.10] text-gray-400 hover:border-gray-500 hover:text-gray-300'"
             >
               {{ days === 1 ? `1 ${t('settings.day')}` : `${days} ${t('settings.days')}` }}
@@ -777,7 +777,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Currency / Display -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.appearance') }}</h3>
       <div class="space-y-4">
         <div>
@@ -789,7 +789,7 @@ async function confirmDeleteAccount() {
               @click="settingsStore.currency = opt.value; settingsStore.saveSettings()"
               class="flex-1 py-2 rounded-xl text-sm font-medium border transition-colors"
               :class="settingsStore.currency === opt.value
-                ? 'bg-violet-600 border-violet-600 text-white'
+                ? 'bg-accent-600 border-accent-600 text-white'
                 : 'border-white/[0.10] text-gray-400 hover:border-gray-500 hover:text-gray-200'"
             >
               {{ opt.label }}
@@ -804,7 +804,7 @@ async function confirmDeleteAccount() {
               @click="setLocale('el')"
               class="flex items-center gap-2 flex-1 py-2 rounded-xl text-sm font-medium border transition-colors"
               :class="locale === 'el'
-                ? 'bg-violet-600 border-violet-600 text-white'
+                ? 'bg-accent-600 border-accent-600 text-white'
                 : 'border-white/[0.10] text-gray-400 hover:border-gray-500 hover:text-gray-200'"
             >
               <span class="text-base leading-none">🇬🇷</span> Ελληνικά
@@ -813,7 +813,7 @@ async function confirmDeleteAccount() {
               @click="setLocale('en')"
               class="flex items-center gap-2 flex-1 py-2 rounded-xl text-sm font-medium border transition-colors justify-center"
               :class="locale === 'en'
-                ? 'bg-violet-600 border-violet-600 text-white'
+                ? 'bg-accent-600 border-accent-600 text-white'
                 : 'border-white/[0.10] text-gray-400 hover:border-gray-500 hover:text-gray-200'"
             >
               <span class="text-base leading-none">🇬🇧</span> English
@@ -824,7 +824,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Budget limits section -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-1">
         {{ locale === 'el' ? 'Μηνιαία Όρια Κατηγορίας' : 'Monthly Category Limits' }}
       </h3>
@@ -860,7 +860,7 @@ async function confirmDeleteAccount() {
                 else delete settingsStore.budgetLimits[cat.key]
                 settingsStore.saveSettings()
               }"
-              class="w-full px-3 py-2 pr-10 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-violet-500 transition-all"
+              class="w-full px-3 py-2 pr-10 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-accent-500 transition-all"
               :placeholder="locale === 'el' ? 'Χωρίς όριο' : 'No limit'"
             />
             <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-500">{{ settingsStore.currency }}</span>
@@ -870,7 +870,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Members section -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-start justify-between mb-4">
         <div>
           <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">{{ t('settings.members') }}</h3>
@@ -900,10 +900,10 @@ async function confirmDeleteAccount() {
             <input
               v-model="editingMemberName"
               type="text"
-              class="flex-1 bg-white/[0.06] rounded-lg px-2.5 py-1 text-sm text-gray-100 border border-white/[0.10] focus:outline-none focus:ring-1 focus:ring-violet-500"
+              class="flex-1 bg-white/[0.06] rounded-lg px-2.5 py-1 text-sm text-gray-100 border border-white/[0.10] focus:outline-none focus:ring-1 focus:ring-accent-500"
               @keyup.enter="saveEditMember"
             />
-            <button @click="saveEditMember" class="text-xs text-violet-400 hover:text-violet-300 font-medium px-2">{{ t('common.save') }}</button>
+            <button @click="saveEditMember" class="text-xs text-accent-400 hover:text-accent-300 font-medium px-2">{{ t('common.save') }}</button>
             <button @click="editingMemberID = null" class="text-xs text-gray-500 hover:text-gray-300 px-1">{{ t('common.cancel') }}</button>
           </template>
           <template v-else>
@@ -944,13 +944,13 @@ async function confirmDeleteAccount() {
             v-model="newMemberName"
             type="text"
             :placeholder="t('settings.member_name_placeholder')"
-            class="flex-1 px-3 py-2 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm text-gray-100 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all placeholder-gray-500"
+            class="flex-1 px-3 py-2 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm text-gray-100 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all placeholder-gray-500"
             @keyup.enter="addMember"
           />
           <button
             @click="addMember"
             :disabled="addingMember || !newMemberName.trim()"
-            class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition-colors disabled:opacity-50 shrink-0"
+            class="px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium transition-colors disabled:opacity-50 shrink-0"
           >
             {{ addingMember ? '…' : t('settings.add_member') }}
           </button>
@@ -959,10 +959,10 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Bank connection -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-violet-900/30 flex items-center justify-center shrink-0">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-violet-400">
+        <div class="w-9 h-9 rounded-xl bg-accent-900/30 flex items-center justify-center shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-accent-400">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" />
           </svg>
         </div>
@@ -972,7 +972,7 @@ async function confirmDeleteAccount() {
         </div>
         <RouterLink
           to="/bank"
-          class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-gray-300 hover:text-white hover:border-violet-600/60 hover:bg-violet-600/10 transition-all"
+          class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-medium text-gray-300 hover:text-white hover:border-accent-600/60 hover:bg-accent-600/10 transition-all"
         >
           {{ locale === 'el' ? 'Διαχείριση' : 'Manage' }}
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5">
@@ -983,13 +983,13 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Data export / import -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-4">{{ t('settings.export') }}</h3>
       <p class="text-sm text-gray-400 mb-4">{{ t('settings.export_desc') }}</p>
       <div class="flex flex-wrap gap-3">
         <button
           @click="exportBillsCSV"
-          class="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.10] hover:border-violet-600/60 hover:bg-violet-600/10 text-sm font-medium text-gray-300 hover:text-violet-300 transition-all"
+          class="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.10] hover:border-accent-600/60 hover:bg-accent-600/10 text-sm font-medium text-gray-300 hover:text-accent-300 transition-all"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -1007,7 +1007,7 @@ async function confirmDeleteAccount() {
         </button>
         <button
           @click="exportCalendarICS"
-          class="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.10] hover:border-purple-600/60 hover:bg-purple-600/10 text-sm font-medium text-gray-300 hover:text-purple-300 transition-all"
+          class="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.10] hover:border-accent2-600/60 hover:bg-accent2-600/10 text-sm font-medium text-gray-300 hover:text-accent2-300 transition-all"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
@@ -1021,7 +1021,7 @@ async function confirmDeleteAccount() {
 
     <!-- Import preview modal -->
     <div v-if="showImportModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 px-4 pb-4 sm:pb-0" @click.self="showImportModal = false">
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
 
         <!-- Header -->
         <div class="flex items-center justify-between px-5 pt-5 pb-4 border-b border-white/[0.06] shrink-0">
@@ -1112,7 +1112,7 @@ async function confirmDeleteAccount() {
     </div>
 
     <!-- Gmail auto-import -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-start gap-3 mb-4">
         <svg viewBox="0 0 24 24" class="w-5 h-5 mt-0.5 shrink-0" fill="none">
           <path d="M3 5.5h18v13H3v-13Z" stroke="#4285F4" stroke-width="1.5" stroke-linejoin="round"/>
@@ -1128,7 +1128,7 @@ async function confirmDeleteAccount() {
         <button
           @click="connectGmail"
           :disabled="gmailScanning"
-          class="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.10] hover:border-violet-600/60 hover:bg-violet-600/10 text-sm font-medium text-gray-300 hover:text-violet-300 transition-all disabled:opacity-50"
+          class="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.10] hover:border-accent-600/60 hover:bg-accent-600/10 text-sm font-medium text-gray-300 hover:text-accent-300 transition-all disabled:opacity-50"
         >
           <svg v-if="gmailScanning" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
@@ -1144,7 +1144,7 @@ async function confirmDeleteAccount() {
           <span>{{ t('settings.gmail_days').replace('{n}', String(gmailDays)) }}</span>
           <button v-for="d in [7, 30, 60]" :key="d" @click="gmailDays = d"
             class="px-2 py-0.5 rounded-md border text-xs transition-colors"
-            :class="gmailDays === d ? 'border-violet-600 text-violet-400 bg-violet-600/10' : 'border-white/[0.08] text-gray-500 hover:border-white/[0.10]'">
+            :class="gmailDays === d ? 'border-accent-600 text-accent-400 bg-accent-600/10' : 'border-white/[0.08] text-gray-500 hover:border-white/[0.10]'">
             {{ d }}d
           </button>
         </div>
@@ -1159,7 +1159,7 @@ async function confirmDeleteAccount() {
 
     <!-- Gmail preview modal -->
     <div v-if="showGmailModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 px-4 pb-4 sm:pb-0" @click.self="showGmailModal = false">
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
         <div class="flex items-center justify-between px-5 pt-5 pb-4 border-b border-white/[0.06] shrink-0">
           <div>
             <h3 class="text-base font-semibold text-gray-50">Gmail — {{ t('settings.gmail_found').replace('{n}', String(gmailFoundBills.length)) }}</h3>
@@ -1192,7 +1192,7 @@ async function confirmDeleteAccount() {
           <button
             @click="importGmailBills"
             :disabled="gmailImporting || gmailFoundBills.filter(b => b.userProviderID).length === 0"
-            class="flex-1 px-4 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-600 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+            class="flex-1 px-4 py-2.5 rounded-xl bg-accent-700 hover:bg-accent-600 text-white text-sm font-semibold transition-colors disabled:opacity-50"
           >
             {{ gmailImporting ? t('settings.gmail_importing') : `${t('settings.gmail_import_all')} (${gmailFoundBills.filter(b => b.userProviderID).length})` }}
           </button>
@@ -1201,10 +1201,10 @@ async function confirmDeleteAccount() {
     </div>
 
     <!-- Email notifications info -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5">
       <div class="flex items-start gap-3">
-        <div class="w-8 h-8 rounded-lg bg-indigo-900/30 flex items-center justify-center shrink-0 mt-0.5">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-purple-400">
+        <div class="w-8 h-8 rounded-lg bg-accent-900/30 flex items-center justify-center shrink-0 mt-0.5">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4 text-accent2-400">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
           </svg>
         </div>
@@ -1212,7 +1212,7 @@ async function confirmDeleteAccount() {
           <h3 class="text-sm font-semibold text-gray-300">{{ t('settings.email_notif_title') }}</h3>
           <p class="text-xs text-gray-500 mt-0.5">{{ t('settings.email_notif_desc') }}</p>
           <div class="mt-2 flex items-center gap-2 text-xs text-gray-400">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-3.5 h-3.5 text-purple-400 shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-3.5 h-3.5 text-accent2-400 shrink-0">
               <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/>
             </svg>
             <span class="truncate">{{ authStore.user?.email }}</span>
@@ -1222,7 +1222,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Sharing section -->
-    <section class="bg-[#111119] rounded-2xl border border-white/[0.06] p-5 space-y-5">
+    <section class="bg-surface rounded-2xl border border-white/[0.06] p-5 space-y-5">
       <div>
         <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Κοινή Χρήση Λογαριασμών</h3>
         <p class="text-xs text-gray-500 mt-0.5">Μοιράσου τους λογαριασμούς σου με άλλο account ή δες λογαριασμούς που μοιράστηκαν μαζί σου.</p>
@@ -1237,12 +1237,12 @@ async function confirmDeleteAccount() {
           <button
             @click="invitePermission = 'read'"
             class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-            :class="invitePermission === 'read' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
+            :class="invitePermission === 'read' ? 'bg-accent-600 text-white' : 'text-gray-400 hover:text-gray-200'"
           >Μόνο ανάγνωση</button>
           <button
             @click="invitePermission = 'write'"
             class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-            :class="invitePermission === 'write' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-200'"
+            :class="invitePermission === 'write' ? 'bg-accent-600 text-white' : 'text-gray-400 hover:text-gray-200'"
           >Πλήρης πρόσβαση</button>
         </div>
 
@@ -1253,28 +1253,28 @@ async function confirmDeleteAccount() {
             <button
               @click="inviteProviderFilter = []"
               class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors"
-              :class="inviteProviderFilter.length === 0 ? 'bg-violet-600/20 border-violet-600/50 text-violet-300' : 'bg-white/[0.03] border-white/[0.08] text-gray-500 hover:text-gray-300'"
+              :class="inviteProviderFilter.length === 0 ? 'bg-accent-600/20 border-accent-600/50 text-accent-300' : 'bg-white/[0.03] border-white/[0.08] text-gray-500 hover:text-gray-300'"
             >Όλοι</button>
             <button
               v-for="up in billsStore.userProviders"
               :key="up.id"
               @click="toggleInviteProvider(up.id)"
               class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors"
-              :class="inviteProviderFilter.includes(up.id) ? 'border-violet-600/50 text-violet-200' : 'bg-white/[0.03] border-white/[0.08] text-gray-500 hover:text-gray-300'"
-              :style="inviteProviderFilter.includes(up.id) ? { backgroundColor: (up.provider?.color || '#6366f1') + '30', borderColor: (up.provider?.color || '#6366f1') + '80', color: up.provider?.color || '#a78bfa' } : {}"
+              :class="inviteProviderFilter.includes(up.id) ? 'border-accent-600/50 text-accent-200' : 'bg-white/[0.03] border-white/[0.08] text-gray-500 hover:text-gray-300'"
+              :style="inviteProviderFilter.includes(up.id) ? { backgroundColor: (up.provider?.color || '#14b8a6') + '30', borderColor: (up.provider?.color || '#14b8a6') + '80', color: up.provider?.color || '#5eead4' } : {}"
             >{{ up.nickname || up.provider?.name }}</button>
           </div>
         </div>
 
         <button
           @click="createInvite"
-          class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition-colors"
+          class="px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-500 text-white text-xs font-semibold transition-colors"
         >Δημιούργησε κωδικό</button>
 
-        <div v-if="inviteResult" class="bg-white/[0.04] rounded-xl border border-violet-700/40 p-3">
+        <div v-if="inviteResult" class="bg-white/[0.04] rounded-xl border border-accent-700/40 p-3">
           <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Κωδικός πρόσκλησης · ισχύει 48ω</p>
           <div class="flex items-center gap-2">
-            <code class="text-lg font-mono font-black text-violet-300 tracking-widest flex-1 select-all">{{ inviteResult.invite_code.toUpperCase() }}</code>
+            <code class="text-lg font-mono font-black text-accent-300 tracking-widest flex-1 select-all">{{ inviteResult.invite_code.toUpperCase() }}</code>
             <button
               @click="copyInviteCode(inviteResult.invite_code)"
               class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0"
@@ -1282,7 +1282,7 @@ async function confirmDeleteAccount() {
             >{{ copiedInvite ? '✓ Αντιγράφηκε' : 'Αντιγραφή' }}</button>
           </div>
           <p class="text-xs text-gray-500 mt-1.5">
-            Πρόσβαση: <span class="text-violet-300 font-semibold">{{ inviteResult.permission === 'read' ? 'Ανάγνωση' : 'Πλήρης' }}</span>
+            Πρόσβαση: <span class="text-accent-300 font-semibold">{{ inviteResult.permission === 'read' ? 'Ανάγνωση' : 'Πλήρης' }}</span>
             <span v-if="inviteResult.provider_filter?.length"> · Μόνο {{ inviteResult.provider_filter.length }} πάροχοι</span>
             <span v-else> · Όλοι οι λογαριασμοί</span>
           </p>
@@ -1297,7 +1297,7 @@ async function confirmDeleteAccount() {
             v-model="acceptCode"
             placeholder="Κωδικός 8 χαρακτήρων"
             maxlength="8"
-            class="flex-1 px-3 py-2 rounded-xl border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono uppercase tracking-widest"
+            class="flex-1 px-3 py-2 rounded-xl border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-accent-500 font-mono uppercase tracking-widest"
             @keydown.enter="doAcceptInvite"
           />
           <button
@@ -1320,7 +1320,7 @@ async function confirmDeleteAccount() {
         >
           <div class="flex-1 min-w-0">
             <p class="text-sm font-medium text-gray-200 truncate">
-              <span v-if="s.owner_uid !== authStore.user?.id" class="text-violet-300">{{ s.owner_display }}</span>
+              <span v-if="s.owner_uid !== authStore.user?.id" class="text-accent-300">{{ s.owner_display }}</span>
               <span v-else class="text-gray-300">{{ s.shared_with_uid ? `UID: ${s.shared_with_uid.slice(0, 12)}…` : 'Αναμένει αποδοχή' }}</span>
             </p>
             <p class="text-xs text-gray-500 mt-0.5">
@@ -1348,7 +1348,7 @@ async function confirmDeleteAccount() {
     </section>
 
     <!-- Danger zone -->
-    <section class="bg-[#111119] rounded-2xl border border-red-950 p-5">
+    <section class="bg-surface rounded-2xl border border-red-950 p-5">
       <h3 class="text-sm font-semibold text-red-400 uppercase tracking-wide mb-4">{{ t('settings.danger') }}</h3>
       <div class="flex items-start justify-between gap-4">
         <div>
@@ -1366,7 +1366,7 @@ async function confirmDeleteAccount() {
 
     <!-- Delete account modal -->
     <div v-if="showDeleteModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 px-4" @click.self="showDeleteModal = false">
-      <div class="bg-[#111119] rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-red-950">
+      <div class="bg-surface rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-red-950">
         <div class="flex items-center gap-3 mb-4">
           <div class="w-10 h-10 rounded-full bg-red-900/30 flex items-center justify-center shrink-0">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-red-400">

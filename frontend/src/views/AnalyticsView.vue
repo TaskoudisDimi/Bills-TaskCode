@@ -107,7 +107,7 @@ const categoryColors: Record<string, string> = {
   streaming: '#ec4899',
   subscription: '#06b6d4',
   housing: '#10b981',
-  finance: '#6366f1',
+  finance: '#14b8a6',
   car: '#f97316',
   other: '#6b7280',
 }
@@ -136,7 +136,7 @@ function nextYear() {
     <!-- Header -->
     <div class="flex items-center justify-between mb-6">
       <h2 class="text-2xl font-black text-white tracking-tight">{{ t('analytics.title') }}</h2>
-      <div class="flex items-center gap-2 bg-[#111119] border border-white/[0.06] rounded-xl px-1 py-1">
+      <div class="flex items-center gap-2 bg-surface border border-white/[0.06] rounded-xl px-1 py-1">
         <button @click="prevYear" class="p-1.5 text-gray-400 hover:text-white transition-colors rounded-lg hover:bg-white/[0.04]">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -155,10 +155,10 @@ function nextYear() {
     <!-- Loading skeleton -->
     <div v-if="loading" class="space-y-4">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div v-for="i in 4" :key="i" class="bg-[#111119] border border-white/[0.06] rounded-2xl h-20 animate-pulse" />
+        <div v-for="i in 4" :key="i" class="bg-surface border border-white/[0.06] rounded-2xl h-20 animate-pulse" />
       </div>
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl h-52 animate-pulse" />
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl h-36 animate-pulse" />
+      <div class="bg-surface border border-white/[0.06] rounded-2xl h-52 animate-pulse" />
+      <div class="bg-surface border border-white/[0.06] rounded-2xl h-36 animate-pulse" />
     </div>
 
     <div v-else-if="error" class="text-center py-12 text-red-400 text-sm">{{ error }}</div>
@@ -167,19 +167,19 @@ function nextYear() {
 
       <!-- KPI cards -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="bg-[#111119] border border-white/[0.06] rounded-2xl p-4">
+        <div class="bg-surface border border-white/[0.06] rounded-2xl p-4">
           <p class="text-[11px] text-gray-500 mb-1 uppercase tracking-wider">{{ t('analytics.income') }}</p>
           <p class="text-lg font-bold text-emerald-400">{{ formatAmount(data.total_income) }}</p>
         </div>
-        <div class="bg-[#111119] border border-white/[0.06] rounded-2xl p-4">
+        <div class="bg-surface border border-white/[0.06] rounded-2xl p-4">
           <p class="text-[11px] text-gray-500 mb-1 uppercase tracking-wider">{{ t('analytics.bills') }}</p>
-          <p class="text-lg font-bold text-violet-400">{{ formatAmount(data.total_bills) }}</p>
+          <p class="text-lg font-bold text-accent-400">{{ formatAmount(data.total_bills) }}</p>
         </div>
-        <div class="bg-[#111119] border border-white/[0.06] rounded-2xl p-4">
+        <div class="bg-surface border border-white/[0.06] rounded-2xl p-4">
           <p class="text-[11px] text-gray-500 mb-1 uppercase tracking-wider">{{ t('analytics.expenses') }}</p>
           <p class="text-lg font-bold text-amber-400">{{ formatAmount(data.total_expenses) }}</p>
         </div>
-        <div class="bg-[#111119] border border-white/[0.06] rounded-2xl p-4"
+        <div class="bg-surface border border-white/[0.06] rounded-2xl p-4"
           :class="data.total_saved >= 0 ? 'border-emerald-900/40' : 'border-red-900/40'">
           <p class="text-[11px] text-gray-500 mb-1 uppercase tracking-wider">{{ t('analytics.savings') }}</p>
           <p class="text-lg font-bold" :class="data.total_saved >= 0 ? 'text-white' : 'text-red-400'">
@@ -189,12 +189,12 @@ function nextYear() {
       </div>
 
       <!-- Bar chart -->
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl p-5">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl p-5">
         <div class="flex items-center justify-between mb-4">
           <p class="text-sm font-semibold text-gray-200">{{ t('analytics.monthly_overview') }}</p>
           <div class="flex items-center gap-3 text-xs text-gray-500">
             <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 shrink-0" />{{ t('analytics.income_legend') }}</span>
-            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-violet-500 shrink-0" />{{ t('analytics.spending_legend') }}</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-accent-500 shrink-0" />{{ t('analytics.spending_legend') }}</span>
           </div>
         </div>
 
@@ -245,7 +245,7 @@ function nextYear() {
       </div>
 
       <!-- Category breakdown -->
-      <div v-if="sortedCategories.length > 0" class="bg-[#111119] border border-white/[0.06] rounded-2xl p-5">
+      <div v-if="sortedCategories.length > 0" class="bg-surface border border-white/[0.06] rounded-2xl p-5">
         <div class="flex items-center justify-between mb-4">
           <p class="text-sm font-semibold text-gray-200">{{ t('analytics.categories_title') }}</p>
           <span class="text-xs text-gray-500">{{ locale === 'el' ? 'Ετήσιο σύνολο' : 'Yearly total' }}</span>
@@ -288,7 +288,7 @@ function nextYear() {
       </div>
 
       <!-- Monthly table -->
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl overflow-hidden">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl overflow-hidden">
         <div class="grid grid-cols-4 px-4 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-wider bg-white/[0.04]">
           <span>{{ t('analytics.month_col') }}</span>
           <span class="text-right">{{ t('analytics.income') }}</span>

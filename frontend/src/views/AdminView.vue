@@ -105,7 +105,7 @@ function eventColor(type: string) {
   if (type === 'error') return 'text-red-400'
   if (type === 'captcha_required') return 'text-orange-400'
   if (type === 'user_input_required') return 'text-amber-400'
-  if (type === 'agent_message') return 'text-violet-300'
+  if (type === 'agent_message') return 'text-accent-300'
   return 'text-gray-400'
 }
 
@@ -117,8 +117,8 @@ function toggleJob(id: string) {
 <template>
   <div>
     <div class="flex items-center gap-3 mb-6">
-      <div class="w-9 h-9 rounded-xl bg-violet-600/20 flex items-center justify-center">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-violet-400">
+      <div class="w-9 h-9 rounded-xl bg-accent-600/20 flex items-center justify-center">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5 text-accent-400">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />
         </svg>
       </div>
@@ -154,7 +154,7 @@ function toggleJob(id: string) {
         </div>
         <div class="bg-white/[0.04] rounded-xl border border-white/[0.08] p-4">
           <p class="text-xs text-gray-500 uppercase tracking-wide mb-1">Έσοδα (πληρωμένοι)</p>
-          <p class="text-xl font-black text-violet-400">{{ fmtEur(stats.total_revenue) }}</p>
+          <p class="text-xl font-black text-accent-400">{{ fmtEur(stats.total_revenue) }}</p>
         </div>
         <div class="bg-white/[0.04] rounded-xl border border-white/[0.08] p-4">
           <p class="text-xs text-gray-500 uppercase tracking-wide mb-1">Agent σήμερα</p>
@@ -179,7 +179,7 @@ function toggleJob(id: string) {
           :key="tab.key"
           @click="activeTab = tab.key as any"
           class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors"
-          :class="activeTab === tab.key ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-300'"
+          :class="activeTab === tab.key ? 'bg-accent-600 text-white' : 'text-gray-400 hover:text-gray-300'"
         >
           {{ tab.label }}
         </button>
@@ -253,7 +253,7 @@ function toggleJob(id: string) {
                 <td class="px-4 py-3 text-right font-semibold text-gray-200">{{ u.bills }}</td>
                 <td class="px-4 py-3 text-right text-emerald-400">{{ u.paid }}</td>
                 <td class="px-4 py-3 text-right text-orange-400">{{ u.unpaid }}</td>
-                <td class="px-4 py-3 text-right text-violet-400">{{ u.agent_jobs }}</td>
+                <td class="px-4 py-3 text-right text-accent-400">{{ u.agent_jobs }}</td>
                 <td class="px-4 py-3 text-right text-gray-500 text-xs">{{ fmtDate(u.last_bill) }}</td>
               </tr>
             </tbody>

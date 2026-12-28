@@ -145,6 +145,7 @@ export interface DashboardSummary {
   total_paid: number
   amount_bills: number
   amount_overdue: number
+  amount_paid: number
   amount_expenses_planned: number
   total_expenses_planned: number
   remaining: number

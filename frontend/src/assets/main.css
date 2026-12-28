@@ -1,8 +1,42 @@
 @import "tailwindcss";
 
+/* Brand colour: swap "teal"/"cyan" here to re-theme the whole app */
+@theme inline {
+  --color-accent-50: var(--color-teal-50);
+  --color-accent-100: var(--color-teal-100);
+  --color-accent-200: var(--color-teal-200);
+  --color-accent-300: var(--color-teal-300);
+  --color-accent-400: var(--color-teal-400);
+  --color-accent-500: var(--color-teal-500);
+  --color-accent-600: var(--color-teal-600);
+  --color-accent-700: var(--color-teal-700);
+  --color-accent-800: var(--color-teal-800);
+  --color-accent-900: var(--color-teal-900);
+  --color-accent-950: var(--color-teal-950);
+
+  --color-accent2-50: var(--color-cyan-50);
+  --color-accent2-100: var(--color-cyan-100);
+  --color-accent2-200: var(--color-cyan-200);
+  --color-accent2-300: var(--color-cyan-300);
+  --color-accent2-400: var(--color-cyan-400);
+  --color-accent2-500: var(--color-cyan-500);
+  --color-accent2-600: var(--color-cyan-600);
+  --color-accent2-700: var(--color-cyan-700);
+  --color-accent2-800: var(--color-cyan-800);
+  --color-accent2-900: var(--color-cyan-900);
+  --color-accent2-950: var(--color-cyan-950);
+}
+
+@theme {
+  --color-base: #0a0c0f;
+  --color-panel: #0d1014;
+  --color-surface: #111418;
+  --color-surface-2: #161a1f;
+}
+
 /* ── Global dark theme ── */
 html, body {
-  background-color: #0b0b10;
+  background-color: var(--color-base);
   color: #f9fafb;
 }
 
@@ -10,7 +44,7 @@ html, body {
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 textarea,
 select {
-  background-color: #0b0b10 !important;
+  background-color: var(--color-base) !important;
   color: #e5e7eb !important;
   border-color: #374151 !important; /* gray-700 */
 }
@@ -24,7 +58,7 @@ textarea::placeholder {
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #0b0b10 inset !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--color-base) inset !important;
   -webkit-text-fill-color: #e5e7eb !important;
   border-color: #374151 !important;
 }

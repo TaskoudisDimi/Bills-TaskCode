@@ -131,8 +131,8 @@ function handleButton(btn: string) {
 }
 
 function btnClass(btn: string): string {
-  if (btn === '=') return 'bg-violet-600 hover:bg-violet-500 text-white font-bold col-span-1 row-span-1'
-  if (['+', '-', '×', '÷'].includes(btn)) return 'bg-gray-600 hover:bg-gray-500 text-violet-300 font-semibold'
+  if (btn === '=') return 'bg-accent-600 hover:bg-accent-500 text-white font-bold col-span-1 row-span-1'
+  if (['+', '-', '×', '÷'].includes(btn)) return 'bg-gray-600 hover:bg-gray-500 text-accent-300 font-semibold'
   if (btn === 'C') return 'bg-red-900/40 hover:bg-red-900/60 text-red-400 font-semibold'
   if (btn === '⌫') return 'bg-gray-700 hover:bg-gray-600 text-amber-400'
   if (btn === '%') return 'bg-gray-700 hover:bg-gray-600 text-amber-400'
@@ -145,7 +145,7 @@ function btnClass(btn: string): string {
   <!-- Floating trigger button -->
   <button
     @click="open"
-    class="fixed bottom-24 left-4 md:bottom-6 md:left-auto md:right-4 z-40 w-12 h-12 rounded-full bg-violet-600 hover:bg-violet-500 text-white shadow-lg flex items-center justify-center transition-all duration-200 hover:scale-110"
+    class="fixed bottom-24 left-4 md:bottom-6 md:left-auto md:right-4 z-40 w-12 h-12 rounded-full bg-accent-600 hover:bg-accent-500 text-white shadow-lg flex items-center justify-center transition-all duration-200 hover:scale-110"
     title="Αριθμομηχανή"
   >
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-5 h-5">

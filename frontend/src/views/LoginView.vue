@@ -71,13 +71,13 @@ async function sendReset() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#0d1117] flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
-    <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[360px] bg-violet-950/50 rounded-full blur-3xl pointer-events-none" aria-hidden="true" />
+  <div class="min-h-screen bg-panel flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
+    <div class="absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[360px] bg-accent-950/50 rounded-full blur-3xl pointer-events-none" aria-hidden="true" />
 
     <div class="relative w-full max-w-[360px]">
       <!-- Logo -->
       <div class="flex flex-col items-center mb-8">
-        <div class="w-12 h-12 bg-gradient-to-br from-violet-500 to-purple-600 rounded-2xl flex items-center justify-center mb-3 shadow-xl shadow-violet-600/30">
+        <div class="w-12 h-12 bg-gradient-to-br from-accent-500 to-accent2-600 rounded-2xl flex items-center justify-center mb-3 shadow-xl shadow-accent-600/30">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="white" class="w-6 h-6">
             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
           </svg>
@@ -87,7 +87,7 @@ async function sendReset() {
       </div>
 
       <!-- Card -->
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl p-7 shadow-2xl">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl p-7 shadow-2xl">
         <h2 class="text-base font-semibold text-white mb-5">{{ t('login.title') }}</h2>
 
         <!-- Google -->
@@ -120,7 +120,7 @@ async function sendReset() {
               type="email"
               required
               autofocus
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="you@example.com"
             />
           </div>
@@ -128,7 +128,7 @@ async function sendReset() {
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <label class="text-xs font-medium text-gray-400 tracking-wide">{{ t('login.password') }}</label>
-              <button type="button" @click="openReset" class="text-xs text-violet-400 hover:text-violet-300 transition-colors">
+              <button type="button" @click="openReset" class="text-xs text-accent-400 hover:text-accent-300 transition-colors">
                 {{ t('login.forgot') }}
               </button>
             </div>
@@ -136,7 +136,7 @@ async function sendReset() {
               v-model="password"
               type="password"
               required
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="••••••••"
             />
           </div>
@@ -151,7 +151,7 @@ async function sendReset() {
           <button
             type="submit"
             :disabled="loading"
-            class="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-55 text-white font-bold py-2.5 rounded-xl transition-all text-sm shadow-lg shadow-violet-900/30 mt-1"
+            class="w-full bg-gradient-to-r from-accent-600 to-accent2-600 hover:from-accent-500 hover:to-accent2-500 disabled:opacity-55 text-white font-bold py-2.5 rounded-xl transition-all text-sm shadow-lg shadow-accent-900/30 mt-1"
           >
             {{ loading ? t('login.submitting') : t('login.submit') }}
           </button>
@@ -159,14 +159,14 @@ async function sendReset() {
 
         <p class="text-center text-sm text-gray-500 mt-6">
           {{ t('login.no_account') }}
-          <RouterLink to="/register" class="text-violet-400 hover:text-violet-300 font-medium transition-colors">{{ t('login.register_link') }}</RouterLink>
+          <RouterLink to="/register" class="text-accent-400 hover:text-accent-300 font-medium transition-colors">{{ t('login.register_link') }}</RouterLink>
         </p>
       </div>
     </div>
 
     <!-- Password reset modal -->
     <div v-if="showReset" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 px-4">
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-sm p-6">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-sm p-6">
         <div v-if="resetSent" class="text-center py-4">
           <div class="w-14 h-14 bg-green-500/10 border border-green-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <svg class="w-7 h-7 text-green-400" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
@@ -176,7 +176,7 @@ async function sendReset() {
           <p class="text-sm font-semibold text-white">{{ t('login.reset_sent_title') }}</p>
           <p class="text-xs text-gray-400 mt-1">{{ t('login.reset_sent_desc') }}</p>
           <button @click="showReset = false"
-            class="mt-5 w-full bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors">
+            class="mt-5 w-full bg-accent-600 hover:bg-accent-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors">
             {{ t('login.ok') }}
           </button>
         </div>
@@ -190,7 +190,7 @@ async function sendReset() {
               type="email"
               required
               autofocus
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="you@example.com"
             />
             <p v-if="resetError" class="text-sm text-red-400">{{ resetError }}</p>
@@ -200,7 +200,7 @@ async function sendReset() {
                 {{ t('common.cancel') }}
               </button>
               <button @click="sendReset" :disabled="resetLoading || !resetEmail"
-                class="flex-1 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-55 text-white text-sm font-medium transition-colors">
+                class="flex-1 px-4 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-500 disabled:opacity-55 text-white text-sm font-medium transition-colors">
                 {{ resetLoading ? t('login.reset_sending') : t('login.reset_send') }}
               </button>
             </div>

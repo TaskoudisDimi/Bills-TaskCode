@@ -216,7 +216,7 @@ async function deleteTemplate(id: string) {
         </button>
         <button
           @click="openListModal()"
-          class="bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+          class="bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
         >
           {{ t('providers.from_list_btn') }}
         </button>
@@ -265,7 +265,7 @@ async function deleteTemplate(id: string) {
               <button
                 @click="editingProviderId === up.id ? editingProviderId = null : openEditProvider(up)"
                 class="p-1.5 rounded-lg transition-colors"
-                :class="editingProviderId === up.id ? 'bg-violet-600/20 text-violet-400' : 'text-gray-500 hover:text-gray-200 hover:bg-white/[0.06]'"
+                :class="editingProviderId === up.id ? 'bg-accent-600/20 text-accent-400' : 'text-gray-500 hover:text-gray-200 hover:bg-white/[0.06]'"
                 title="Επεξεργασία"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4">
@@ -293,7 +293,7 @@ async function deleteTemplate(id: string) {
                   v-model="editForm.nickname"
                   type="text"
                   :placeholder="up.provider?.name"
-                  class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                  class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
                 />
               </div>
               <div>
@@ -302,7 +302,7 @@ async function deleteTemplate(id: string) {
                   v-model="editForm.account_num"
                   type="text"
                   placeholder="π.χ. 123456789"
-                  class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                  class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
                 />
               </div>
             </div>
@@ -312,7 +312,7 @@ async function deleteTemplate(id: string) {
                 v-model="editForm.payment_url"
                 type="url"
                 placeholder="https://www.provider.gr/pay"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
               />
               <p class="text-[10px] text-gray-600 mt-1">Αντικαθιστά το default URL του παρόχου για όλους τους λογαριασμούς σου.</p>
             </div>
@@ -321,7 +321,7 @@ async function deleteTemplate(id: string) {
               <button
                 @click="saveEditProvider"
                 :disabled="editSaving"
-                class="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                class="px-4 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
               >{{ editSaving ? '…' : 'Αποθήκευση' }}</button>
             </div>
           </div>
@@ -341,7 +341,7 @@ async function deleteTemplate(id: string) {
             v-for="p in providersByCategory(cat)"
             :key="p.id"
             class="bg-white/[0.04] rounded-xl border p-3 flex flex-col items-center gap-2 transition-all"
-            :class="isAdded(p.id) ? 'border-green-200 opacity-60' : 'border-white/[0.08] hover:border-violet-300 cursor-pointer'"
+            :class="isAdded(p.id) ? 'border-green-200 opacity-60' : 'border-white/[0.08] hover:border-accent-300 cursor-pointer'"
             @click="!isAdded(p.id) && openListModal(p.id)"
           >
             <div
@@ -359,7 +359,7 @@ async function deleteTemplate(id: string) {
             v-for="tpl in templatesByCategory(cat)"
             :key="tpl.id"
             class="bg-white/[0.04] rounded-xl border p-3 flex flex-col items-center gap-2 transition-all relative"
-            :class="isAdded(tpl.id) ? 'border-green-200 opacity-60' : 'border-dashed border-white/[0.10] hover:border-violet-300 cursor-pointer'"
+            :class="isAdded(tpl.id) ? 'border-green-200 opacity-60' : 'border-dashed border-white/[0.10] hover:border-accent-300 cursor-pointer'"
             @click="activateTemplate(tpl.id)"
           >
             <button
@@ -385,21 +385,21 @@ async function deleteTemplate(id: string) {
 
     <!-- Modal -->
     <div v-if="showModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 px-4 pb-4 sm:pb-0" @click.self="closeModal">
-      <div class="bg-[#111119] border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-sm p-6">
+      <div class="bg-surface border border-white/[0.06] rounded-2xl shadow-2xl w-full max-w-sm p-6">
 
         <!-- Mode toggle -->
         <div class="flex rounded-lg border border-white/[0.08] p-1 mb-5">
           <button
             @click="modalMode = 'list'"
             class="flex-1 py-1.5 rounded-md text-sm font-medium transition-colors"
-            :class="modalMode === 'list' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-300'"
+            :class="modalMode === 'list' ? 'bg-accent-600 text-white' : 'text-gray-400 hover:text-gray-300'"
           >
             {{ t('providers.modal_from_list') }}
           </button>
           <button
             @click="modalMode = 'template'"
             class="flex-1 py-1.5 rounded-md text-sm font-medium transition-colors"
-            :class="modalMode === 'template' ? 'bg-violet-600 text-white' : 'text-gray-400 hover:text-gray-300'"
+            :class="modalMode === 'template' ? 'bg-accent-600 text-white' : 'text-gray-400 hover:text-gray-300'"
           >
             {{ t('providers.modal_new_template') }}
           </button>
@@ -412,7 +412,7 @@ async function deleteTemplate(id: string) {
             <select
               v-model="listForm.provider_id"
               required
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
             >
               <option value="" disabled>{{ t('providers.select') }}</option>
               <option v-for="p in store.providers" :key="p.id" :value="p.id" :disabled="isAdded(p.id)">
@@ -423,13 +423,13 @@ async function deleteTemplate(id: string) {
           <div>
             <label class="block text-sm font-medium text-gray-300 mb-1">{{ t('providers.nickname') }}</label>
             <input v-model="listForm.nickname" type="text"
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="π.χ. ΔΕΗ σπίτι" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-300 mb-1">{{ t('providers.account_num') }}</label>
             <input v-model="listForm.account_num" type="text"
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="π.χ. 12345678" />
           </div>
           <p v-if="error" class="text-red-400 text-sm">{{ error }}</p>
@@ -437,7 +437,7 @@ async function deleteTemplate(id: string) {
             <button type="button" @click="closeModal"
               class="flex-1 px-4 py-2.5 rounded-xl border border-white/[0.08] text-sm font-medium text-gray-300 hover:bg-white/[0.04] transition-colors">{{ t('common.cancel') }}</button>
             <button type="submit" :disabled="saving"
-              class="flex-1 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-colors disabled:opacity-55">
+              class="flex-1 px-4 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-500 text-white text-sm font-medium transition-colors disabled:opacity-55">
               {{ saving ? t('common.saving') : t('common.add') }}
             </button>
           </div>
@@ -449,20 +449,20 @@ async function deleteTemplate(id: string) {
           <div>
             <label class="block text-sm font-medium text-gray-300 mb-1">{{ t('providers.name') }} <span class="text-red-400">*</span></label>
             <input v-model="templateForm.name" type="text" required
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="π.χ. Ενοίκιο γραφείου, Δάνειο αυτοκινήτου…" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-300 mb-1">{{ t('providers.category') }}</label>
             <select v-model="templateForm.category"
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all">
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all">
               <option v-for="c in builtinCategories" :key="c.value" :value="c.value">{{ c.label }}</option>
             </select>
           </div>
           <div v-if="templateForm.category === '__custom__'">
             <label class="block text-sm font-medium text-gray-300 mb-1">{{ t('providers.custom_category_label') }} <span class="text-red-400">*</span></label>
             <input v-model="templateForm.customCategory" type="text" required
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="π.χ. Αθλητισμός, Εκπαίδευση…" />
           </div>
           <div>
@@ -482,7 +482,7 @@ async function deleteTemplate(id: string) {
           <div>
             <label class="block text-sm font-medium text-gray-300 mb-1">{{ t('providers.payment_url') }}</label>
             <input v-model="templateForm.payment_url" type="url"
-              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              class="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 focus:border-transparent transition-all"
               placeholder="https://…" />
           </div>
           <p v-if="error" class="text-red-400 text-sm">{{ error }}</p>
@@ -490,7 +490,7 @@ async function deleteTemplate(id: string) {
             <button type="button" @click="closeModal"
               class="flex-1 px-4 py-2.5 rounded-xl border border-white/[0.08] text-sm font-medium text-gray-300 hover:bg-white/[0.04] transition-colors">{{ t('common.cancel') }}</button>
             <button type="submit" :disabled="saving"
-              class="flex-1 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-colors disabled:opacity-55">
+              class="flex-1 px-4 py-2.5 rounded-xl bg-accent-600 hover:bg-accent-500 text-white text-sm font-medium transition-colors disabled:opacity-55">
               {{ saving ? t('common.saving') : t('common.save') }}
             </button>
           </div>
