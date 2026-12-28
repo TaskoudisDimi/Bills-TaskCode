@@ -1,0 +1,13 @@
+http:
+  routers:
+    billtracker-api:
+      rule: "Host(`api.bills.task-code.com`)"
+      entrypoints: [websecure]
+      service: billtracker-api-svc
+      tls:
+        certresolver: le
+  services:
+    billtracker-api-svc:
+      loadBalancer:
+        servers:
+          - url: "http://billtracker-api:8080"

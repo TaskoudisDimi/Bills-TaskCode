@@ -45,38 +45,45 @@ jobs:
           channelId: live
           projectId: billcalculator-fb2dd
 
-  # ── Backend → Cloud Run ───────────────────────────────────────────────────────
+  # ── Backend → Hetzner (Docker + Traefik) ─────────────────────────────────────
   deploy-backend:
-    name: Backend (Cloud Run)
+    name: Backend (Hetzner)
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write  # for Workload Identity Federation (optional)
+      packages: write  # για push στο GHCR
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ghcr.io/taskoudisdimi/cost-calculator-backend:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
-      - name: Deploy to Cloud Run (source-based)
-        run: |
-          gcloud run deploy cost-calculator-backend \
-            --source ./backend \
-            --region europe-west1 \
-            --project billcalculator-fb2dd \
-            --platform managed \
-            --memory 2Gi \
-            --cpu 2 \
-            --timeout 600 \
-            --min-instances 1 \
-            --max-instances 20 \
-            --concurrency 80 \
-            --update-env-vars "CARD_ENCRYPTION_KEY=${{ secrets.CARD_ENCRYPTION_KEY }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},ADMIN_UIDS=${{ secrets.ADMIN_UIDS }}" \
-            --quiet
+      - name: Deploy to Hetzner via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 188.245.64.189
+          username: root
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+            cd /opt/billtracker
+            # Isolated docker config so we never touch the shared /root/.docker credentials
+            export DOCKER_CONFIG=/opt/billtracker/.docker
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            docker pull ghcr.io/taskoudisdimi/cost-calculator-backend:latest
+            docker compose up -d --no-deps --force-recreate api
+            docker image prune -f --filter "label=org.opencontainers.image.source=https://github.com/${{ github.repository }}"
 
