@@ -114,6 +114,9 @@ const timeline = computed(() => {
       ]
   return groups.filter(g => g.bills.length > 0)
 })
+const autoPayTotal = computed(() =>
+  (d.value?.upcoming_bills ?? []).filter(b => b.auto_pay).reduce((s, b) => s + owed(b), 0),
+)
 const neededBeforePayday = computed(() =>
   (d.value?.upcoming_bills ?? []).filter(b => isLate(b) || beforePayday(b)).reduce((s, b) => s + owed(b), 0),
 )
@@ -296,6 +299,9 @@ async function payBill(id: string) {
             {{ locale === 'el' ? 'πληρώθηκαν από' : 'paid of' }}
             {{ formatAmount((d.amount_paid ?? 0) + d.amount_bills) }} · {{ paidPercent }}%
           </p>
+          <p v-if="autoPayTotal > 0" class="text-xs text-emerald-400/90 mt-1">
+            {{ formatAmount(autoPayTotal) }} {{ locale === 'el' ? 'από αυτά πληρώνονται μόνα τους με πάγια εντολή' : 'of this is paid by standing order' }}
+          </p>
         </div>
 
         <div v-if="nextPayday" class="mt-3 flex items-center gap-2 text-xs rounded-xl px-3 py-2 bg-white/[0.04] border border-white/[0.06]">
@@ -353,7 +359,7 @@ async function payBill(id: string) {
                 </span>
                 <span class="flex-1 min-w-0">
                   <span class="block text-sm font-medium text-gray-100 truncate">{{ b.user_provider?.nickname || b.user_provider?.provider?.name }}</span>
-                  <span class="block text-[11px]" :class="b.status === 'paid' ? 'text-emerald-400' : isLate(b) ? 'text-red-400' : 'text-gray-500'">{{ statusText[b.status] }}</span>
+                  <span class="block text-[11px]" :class="b.status === 'paid' ? 'text-emerald-400' : isLate(b) ? 'text-red-400' : 'text-gray-500'">{{ b.auto_paid ? 'Πληρώθηκε αυτόματα (πάγια)' : statusText[b.status] }}{{ b.auto_pay && b.status !== 'paid' ? ' · πάγια εντολή' : '' }}</span>
                 </span>
                 <span class="text-sm font-bold tabular-nums" :class="b.status === 'paid' ? 'text-gray-500 line-through' : 'text-gray-100'">{{ formatAmount(b.status === 'paid' ? b.amount : owed(b)) }}</span>
                 <span v-if="b.status !== 'paid'" class="text-xs font-semibold text-accent-300 shrink-0">{{ locale === 'el' ? 'Πλήρωσε' : 'Pay' }} ›</span>
@@ -404,6 +410,7 @@ async function payBill(id: string) {
               <p class="text-xs mt-0.5" :class="g.tone === 'red' ? 'text-red-400' : 'text-gray-500'" :title="formatDate(b.due_date)">
                 {{ relativeDue(b.due_date) }}
                 <span v-if="b.status === 'partial'" class="text-blue-300"> · {{ locale === 'el' ? 'μερική' : 'partial' }}</span>
+                <span v-if="b.auto_pay" class="text-emerald-400"> · {{ locale === 'el' ? 'πάγια εντολή' : 'standing order' }}</span>
               </p>
             </div>
             <div class="text-right shrink-0">

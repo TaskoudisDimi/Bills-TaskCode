@@ -196,6 +196,7 @@ type createBillRequest struct {
 	PaymentCode    string     `json:"payment_code"`
 	PaymentURL     string     `json:"payment_url"`
 	Recurring      bool       `json:"recurring"`
+	AutoPay        bool       `json:"auto_pay"`
 	PaidByMemberID string     `json:"paid_by_member_id"`
 	SplitMemberIDs []string   `json:"split_member_ids"`
 }
@@ -239,6 +240,7 @@ func (h *BillsHandler) CreateBill(c *gin.Context) {
 		PaymentCode:    req.PaymentCode,
 		PaymentURL:     req.PaymentURL,
 		Recurring:      req.Recurring,
+		AutoPay:        req.AutoPay,
 		PaidByMemberID: req.PaidByMemberID,
 		SplitMemberIDs: req.SplitMemberIDs,
 		CreatedAt:      now,
@@ -435,6 +437,7 @@ func (h *BillsHandler) CopyMonth(c *gin.Context) {
 			PaymentCode:    "",
 			AttachmentURL:  "",
 			Recurring:      b.Recurring,
+			AutoPay:        b.AutoPay,
 			PaidByMemberID: b.PaidByMemberID,
 			SplitMemberIDs: b.SplitMemberIDs,
 			CreatedAt:      now,
@@ -560,36 +563,48 @@ func (h *BillsHandler) MarkPaid(c *gin.Context) {
 
 	// Auto-create next month's bill for recurring bills, unless an earlier
 	// pay → undo → pay cycle already created it.
-	if bill.Recurring && !h.hasBillOnDay(ctx, bill.UserID, bill.UserProviderID, nextMonthDay(bill.DueDate)) {
-		nextDue := nextMonthDay(bill.DueDate)
-		nextStatus := "pending"
-		if now.After(nextDue) {
-			nextStatus = "overdue"
-		}
-		next := models.Bill{
-			UserID:         bill.UserID,
-			MemberID:       bill.MemberID,
-			UserProviderID: bill.UserProviderID,
-			UserProvider:   bill.UserProvider,
-			Amount:         bill.Amount,
-			DueDate:        nextDue,
-			Status:         nextStatus,
-			Notes:          bill.Notes,
-			PaymentCode:    bill.PaymentCode,
-			Recurring:      true,
-			PaidByMemberID: bill.PaidByMemberID,
-			SplitMemberIDs: bill.SplitMemberIDs,
-			CreatedAt:      now,
-			UpdatedAt:      now,
-		}
-		_, _, _ = h.bills(ctx).Add(ctx, next)
-	}
+	createNextRecurring(ctx, h.fs, bill, now)
 
 	c.JSON(http.StatusOK, bill)
 }
 
-func (h *BillsHandler) hasBillOnDay(ctx context.Context, userID, userProviderID string, day time.Time) bool {
-	docs, err := h.bills(ctx).
+// createNextRecurring adds next month's bill for a recurring bill, unless
+// one already exists on that day (e.g. after a pay → undo → pay cycle).
+func createNextRecurring(ctx context.Context, fs *firestore.Client, bill models.Bill, now time.Time) {
+	if !bill.Recurring {
+		return
+	}
+	nextDue := nextMonthDay(bill.DueDate)
+	if hasBillOnDay(ctx, fs, bill.UserID, bill.UserProviderID, nextDue) {
+		return
+	}
+	nextStatus := "pending"
+	if now.After(nextDue) {
+		nextStatus = "overdue"
+	}
+	next := models.Bill{
+		UserID:         bill.UserID,
+		MemberID:       bill.MemberID,
+		UserProviderID: bill.UserProviderID,
+		UserProvider:   bill.UserProvider,
+		Amount:         bill.Amount,
+		DueDate:        nextDue,
+		Status:         nextStatus,
+		Notes:          bill.Notes,
+		PaymentCode:    bill.PaymentCode,
+		PaymentURL:     bill.PaymentURL,
+		Recurring:      true,
+		AutoPay:        bill.AutoPay,
+		PaidByMemberID: bill.PaidByMemberID,
+		SplitMemberIDs: bill.SplitMemberIDs,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	_, _, _ = fs.Collection("bills").Add(ctx, next)
+}
+
+func hasBillOnDay(ctx context.Context, fs *firestore.Client, userID, userProviderID string, day time.Time) bool {
+	docs, err := fs.Collection("bills").
 		Where("user_id", "==", userID).
 		Where("user_provider_id", "==", userProviderID).
 		Documents(ctx).GetAll()
@@ -720,6 +735,7 @@ func (h *BillsHandler) MarkUnpaid(c *gin.Context) {
 		{Path: "status", Value: newStatus},
 		{Path: "paid_at", Value: nil},
 		{Path: "paid_amount", Value: 0},
+		{Path: "auto_paid", Value: false},
 		{Path: "updated_at", Value: now},
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not update bill"})

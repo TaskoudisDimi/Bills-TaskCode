@@ -97,8 +97,9 @@ func (h *NotifyHandler) StartDailyReminders(ctx context.Context) {
 		if err != nil || !claimed {
 			return
 		}
+		autoPaid := h.RunStandingOrders(ctx)
 		sent, failed, emailSent := h.RunReminders(ctx)
-		log.Printf("daily reminders: push sent=%d failed=%d email=%d", sent, failed, emailSent)
+		log.Printf("daily job: standing orders=%d, reminders push sent=%d failed=%d email=%d", autoPaid, sent, failed, emailSent)
 	}
 	go func() {
 		tick()
@@ -157,6 +158,10 @@ func (h *NotifyHandler) RunReminders(ctx context.Context) (sent, failed, emailSe
 		for _, billDoc := range billDocs {
 			var bill models.Bill
 			if err := billDoc.DataTo(&bill); err != nil || bill.Status == "paid" {
+				continue
+			}
+			// Standing orders pay themselves; RunStandingOrders handles them
+			if bill.AutoPay && bill.DueDate.After(now.Add(-7*24*time.Hour)) {
 				continue
 			}
 			if bill.DueDate.After(windowEnd) {
@@ -228,4 +233,76 @@ func (h *NotifyHandler) RunReminders(ctx context.Context) (sent, failed, emailSe
 		}
 	}
 	return
+}
+
+// RunStandingOrders marks bills that are paid by standing order (auto_pay)
+// as paid once their due date arrives, creates the next recurring bill and
+// notifies the user (who can undo it in the app if the debit failed).
+func (h *NotifyHandler) RunStandingOrders(ctx context.Context) int {
+	loc, err := time.LoadLocation("Europe/Athens")
+	if err != nil {
+		loc = time.FixedZone("EET", 2*3600)
+	}
+	now := time.Now()
+	y, m, d := now.In(loc).Date()
+	endOfToday := time.Date(y, m, d, 23, 59, 59, 0, loc)
+
+	docs, err := h.fs.Collection("bills").Where("auto_pay", "==", true).Documents(ctx).GetAll()
+	if err != nil {
+		log.Printf("standing orders: query: %v", err)
+		return 0
+	}
+
+	type paidItem struct {
+		name   string
+		amount float64
+	}
+	byUser := map[string][]paidItem{}
+	count := 0
+	for _, doc := range docs {
+		var b models.Bill
+		if doc.DataTo(&b) != nil || b.Status == "paid" || b.DueDate.After(endOfToday) {
+			continue
+		}
+		// Only settle bills that came due recently; very old unpaid ones
+		// need the user's attention rather than a silent "paid".
+		if now.Sub(b.DueDate) > 7*24*time.Hour {
+			continue
+		}
+		if _, err := doc.Ref.Update(ctx, []firestore.Update{
+			{Path: "status", Value: "paid"},
+			{Path: "paid_at", Value: b.DueDate},
+			{Path: "paid_amount", Value: b.Amount},
+			{Path: "auto_paid", Value: true},
+			{Path: "updated_at", Value: now},
+		}); err != nil {
+			continue
+		}
+		count++
+		createNextRecurring(ctx, h.fs, b, now)
+		byUser[b.UserID] = append(byUser[b.UserID], paidItem{billName(b), b.Amount})
+	}
+
+	if h.app != nil {
+		pusher := NewPusher(h.fs, h.app)
+		for uid, items := range byUser {
+			title := "Πληρώθηκε αυτόματα με πάγια εντολή"
+			body := fmt.Sprintf("%s: €%.2f", items[0].name, items[0].amount)
+			if len(items) > 1 {
+				total := 0.0
+				names := make([]string, 0, len(items))
+				for _, it := range items {
+					total += it.amount
+					names = append(names, it.name)
+				}
+				title = fmt.Sprintf("%d λογαριασμοί πληρώθηκαν αυτόματα · €%.2f", len(items), total)
+				body = strings.Join(names, ", ")
+			}
+			body += ". Αν δεν χρεώθηκες, πάτα «Αναίρεση» στην εφαρμογή."
+			if err := pusher.SendToUser(ctx, uid, title, body, map[string]string{"type": "standing_order"}); err != nil {
+				log.Printf("standing order push for %s not sent: %v", uid, err)
+			}
+		}
+	}
+	return count
 }

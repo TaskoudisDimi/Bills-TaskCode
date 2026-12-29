@@ -186,6 +186,10 @@ onUnmounted(() => {
           <p class="text-4xl font-black text-white tabular-nums tracking-tight">{{ formatAmount(isPaid ? bill.amount : owed) }}</p>
           <p v-if="bill.status === 'partial'" class="text-xs text-blue-300 mt-0.5">Έχεις ήδη πληρώσει {{ formatAmount(bill.paid_amount) }} από {{ formatAmount(bill.amount) }}</p>
 
+          <p v-if="bill.auto_pay && !isPaid" class="mt-3 text-xs rounded-xl px-3 py-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-200">
+            Πληρώνεται με πάγια εντολή · θα σημειωθεί αυτόματα πληρωμένος στη λήξη. Πλήρωσε από εδώ μόνο αν θέλεις να τον εξοφλήσεις νωρίτερα.
+          </p>
+          <p v-if="bill.auto_paid && isPaid" class="mt-3 text-xs text-emerald-300">Σημειώθηκε αυτόματα (πάγια εντολή). Αν δεν χρεώθηκες, χρησιμοποίησε την «Αναίρεση» από τους Λογαριασμούς.</p>
           <!-- RF code -->
           <button v-if="rf" @click="copyRF" class="mt-4 w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl border transition-colors text-left"
             :class="copied ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05]'">

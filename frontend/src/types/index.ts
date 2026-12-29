@@ -52,6 +52,7 @@ export interface Bill {
   payment_url: string
   payment_card_id: string
   auto_pay: boolean
+  auto_paid?: boolean
   recurring: boolean
   paid_by_member_id?: string
   split_member_ids?: string[]

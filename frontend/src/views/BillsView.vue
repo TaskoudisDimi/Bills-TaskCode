@@ -263,6 +263,7 @@ const form = ref({
   recurring: false,
   paid_by_member_id: '',
   split_member_ids: [] as string[],
+  auto_pay: false,
 })
 
 // ── Computed ──────────────────────────────────────────────────────────────────
@@ -521,6 +522,7 @@ watch(() => form.value.user_provider_id, (id) => {
   if (!form.value.member_id && last.member_id) form.value.member_id = last.member_id
   if (!form.value.payment_url && last.payment_url) form.value.payment_url = last.payment_url
   form.value.recurring = last.recurring ?? form.value.recurring
+  form.value.auto_pay = last.auto_pay ?? form.value.auto_pay
   if (form.value.split_member_ids.length === 0 && last.split_member_ids?.length) {
     form.value.split_member_ids = [...last.split_member_ids]
     form.value.paid_by_member_id = last.paid_by_member_id || ''
@@ -733,7 +735,7 @@ async function parseEmail() {
 
 function openCreate() {
   editingBill.value = null
-  form.value = { user_provider_id: '', member_id: '', amount: '', due_date: '', issued_date: '', notes: '', payment_code: '', payment_url: '', recurring: false, paid_by_member_id: '', split_member_ids: [] }
+  form.value = { user_provider_id: '', member_id: '', amount: '', due_date: '', issued_date: '', notes: '', payment_code: '', payment_url: '', recurring: false, paid_by_member_id: '', split_member_ids: [], auto_pay: false }
   scanError.value = ''
   qrScanError.value = ''
   showModal.value = true
@@ -755,6 +757,7 @@ function openEdit(id: string) {
     recurring: bill.recurring ?? false,
     paid_by_member_id: bill.paid_by_member_id || '',
     split_member_ids: [...(bill.split_member_ids ?? [])],
+    auto_pay: bill.auto_pay ?? false,
   }
   scanError.value = ''
   qrScanError.value = ''
@@ -775,6 +778,7 @@ async function submitForm() {
     // Splitting needs at least two people; otherwise clear it
     split_member_ids: form.value.split_member_ids.length >= 2 ? form.value.split_member_ids : [],
     paid_by_member_id: form.value.split_member_ids.length >= 2 ? (form.value.paid_by_member_id || form.value.member_id || '') : '',
+    auto_pay: form.value.auto_pay,
   }
   try {
     if (editingBill.value) {
@@ -1610,6 +1614,8 @@ async function onQrFileSelected(event: Event) {
                     {{ membersStore.members.find(m => m.id === item.bill!.member_id)!.name }}
                   </span>
                   <span v-if="item.bill.recurring" class="text-[11px] text-accent-400 font-bold shrink-0">↻</span>
+                  <span v-if="item.bill.auto_pay" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-300 shrink-0"
+                    :title="item.bill.auto_paid ? 'Σημειώθηκε αυτόματα πληρωμένος (πάγια εντολή)' : 'Πληρώνεται με πάγια εντολή'">{{ item.bill.auto_paid ? 'Πάγια ✓' : 'Πάγια' }}</span>
                   <span v-if="item.bill.shared_from" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-900/30 border border-blue-700/40 text-[10px] font-bold text-blue-300 shrink-0">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5">
                       <path d="M4.5 6.375a4.125 4.125 0 1 1 8.25 0 4.125 4.125 0 0 1-8.25 0ZM14.25 8.625a3.375 3.375 0 1 1 6.75 0 3.375 3.375 0 0 1-6.75 0ZM1.5 19.125a7.125 7.125 0 0 1 14.25 0v.003l-.001.119a.75.75 0 0 1-.363.63 13.067 13.067 0 0 1-6.761 1.873c-2.472 0-4.786-.684-6.76-1.873a.75.75 0 0 1-.364-.63l-.001-.122ZM17.25 19.128l-.001.144a2.25 2.25 0 0 1-.233.96 10.088 10.088 0 0 0 5.06-1.01.75.75 0 0 0 .42-.643 4.875 4.875 0 0 0-6.957-4.611 8.586 8.586 0 0 1 1.71 5.157v.003Z" />
@@ -2276,6 +2282,25 @@ async function onQrFileSelected(event: Event) {
                 ? 'Προαιρετικό. Αντικαθιστά τον προεπιλεγμένο σύνδεσμο του παρόχου.'
                 : 'Optional. Overrides the default provider payment link.' }}
             </p>
+          </div>
+
+          <!-- Standing order (πάγια εντολή) -->
+          <div>
+            <button
+              type="button"
+              role="switch" :aria-checked="form.auto_pay"
+              @click="form.auto_pay = !form.auto_pay; if (form.auto_pay && !editingBill) form.recurring = true"
+              class="w-full flex items-center justify-between gap-4 px-4 py-3.5 rounded-xl border transition-colors"
+              :class="form.auto_pay ? 'bg-emerald-950/40 border-emerald-700/50' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.12]'"
+            >
+              <div class="text-left">
+                <p class="text-sm font-medium" :class="form.auto_pay ? 'text-emerald-200' : 'text-gray-200'">Πληρώνεται με πάγια εντολή</p>
+                <p class="text-xs text-gray-500 mt-0.5">Τον σημειώνουμε αυτόματα πληρωμένο την ημέρα λήξης και σε ειδοποιούμε. Χωρίς υπενθυμίσεις.</p>
+              </div>
+              <div class="relative w-11 h-6 rounded-full transition-colors shrink-0" :class="form.auto_pay ? 'bg-emerald-600' : 'bg-white/[0.1]'">
+                <span class="absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200" :class="form.auto_pay ? 'translate-x-5' : 'translate-x-0'" />
+              </div>
+            </button>
           </div>
 
           <div v-if="!editingBill">
