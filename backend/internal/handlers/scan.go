@@ -236,8 +236,17 @@ func extractBillFromEmail(apiKey, emailContent string) (*ScanResult, error) {
 }
 
 func callGeminiScan(apiKey string, parts []map[string]any) (*ScanResult, error) {
+	text, err := callGemini(apiKey, scanSystem, parts)
+	if err != nil {
+		return nil, err
+	}
+	return parseScanJSON(text)
+}
+
+// callGemini sends one JSON-mode request and returns the model's text.
+func callGemini(apiKey, system string, parts []map[string]any) (string, error) {
 	body := map[string]any{
-		"system_instruction": map[string]any{"parts": []map[string]any{{"text": scanSystem}}},
+		"system_instruction": map[string]any{"parts": []map[string]any{{"text": system}}},
 		"contents":           []map[string]any{{"role": "user", "parts": parts}},
 		"generationConfig": map[string]any{
 			"maxOutputTokens":  1024,
@@ -247,21 +256,21 @@ func callGeminiScan(apiKey string, parts []map[string]any) (*ScanResult, error) 
 	}
 	bodyBytes, err := json.Marshal(body)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	// Key in a header, never in the URL, so it cannot leak through error text.
 	url := "https://generativelanguage.googleapis.com/v1beta/models/" + scanModel() + ":generateContent"
 	req, err := http.NewRequest("POST", url, bytes.NewReader(bodyBytes))
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", apiKey)
 
 	resp, err := scanHTTPClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("AI request failed")
+		return "", fmt.Errorf("AI request failed")
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
@@ -270,7 +279,7 @@ func callGeminiScan(apiKey string, parts []map[string]any) (*ScanResult, error) 
 		if len(msg) > 300 {
 			msg = msg[:300]
 		}
-		return nil, fmt.Errorf("AI API error %d: %s", resp.StatusCode, strings.ReplaceAll(msg, apiKey, "[redacted]"))
+		return "", fmt.Errorf("AI API error %d: %s", resp.StatusCode, strings.ReplaceAll(msg, apiKey, "[redacted]"))
 	}
 
 	var gr struct {
@@ -283,16 +292,16 @@ func callGeminiScan(apiKey string, parts []map[string]any) (*ScanResult, error) 
 		} `json:"candidates"`
 	}
 	if err := json.Unmarshal(b, &gr); err != nil {
-		return nil, err
+		return "", err
 	}
 	if len(gr.Candidates) == 0 || len(gr.Candidates[0].Content.Parts) == 0 {
-		return nil, fmt.Errorf("empty AI response")
+		return "", fmt.Errorf("empty AI response")
 	}
 	var sb strings.Builder
 	for _, p := range gr.Candidates[0].Content.Parts {
 		sb.WriteString(p.Text)
 	}
-	return parseScanJSON(sb.String())
+	return sb.String(), nil
 }
 
 func parseScanJSON(text string) (*ScanResult, error) {
@@ -307,4 +316,51 @@ func parseScanJSON(text string) (*ScanResult, error) {
 	}
 	result.PaymentCode = strings.ReplaceAll(strings.TrimSpace(result.PaymentCode), " ", "")
 	return &result, nil
+}
+
+// InboundResult is what the AI reads from a forwarded email.
+type InboundResult struct {
+	// Kind: "bill" (a new bill to pay), "payment" (confirmation that a bill
+	// was paid), "other" (anything else: ads, newsletters, receipts of goods).
+	Kind            string   `json:"kind"`
+	ProviderName    string   `json:"provider_name"`
+	Amount          *float64 `json:"amount"`
+	DueDate         string   `json:"due_date"`
+	IssuedDate      string   `json:"issued_date"`
+	PaymentCode     string   `json:"payment_code"`
+	PreviousBalance *float64 `json:"previous_balance"`
+}
+
+const inboundFields = `{"kind":"bill | payment | other","provider_name":"company name","amount":0.00,"due_date":"YYYY-MM-DD","issued_date":"YYYY-MM-DD","payment_code":"RF code or electronic payment code, else empty string","previous_balance":0.00}`
+
+const inboundSystem = "You read emails a user forwarded to a bill tracker, mostly from Greek utilities, telecoms and public services. " +
+	"kind is \"bill\" when the email (or its attached PDF) is a bill or payment notice the user has to pay; " +
+	"\"payment\" when it confirms a payment was received (e.g. «η πληρωμή σας ελήφθη», «ευχαριστούμε για την εξόφληση»); " +
+	"\"other\" for anything else, including ads, offers and newsletters. " +
+	"For a bill, amount is the total due now in EUR; for a payment, amount is the amount paid. " +
+	"previous_balance is the unpaid balance from the previous bill shown on a bill (Προηγούμενο υπόλοιπο), or null if not shown. " +
+	"payment_code: copy the RF code exactly, without spaces. Use null for anything you cannot find. Return ONLY valid JSON."
+
+// classifyInboundEmail reads a forwarded email and, if present, its PDF.
+func classifyInboundEmail(apiKey, content string, pdf []byte) (*InboundResult, error) {
+	parts := []map[string]any{}
+	if len(pdf) > 0 {
+		parts = append(parts, map[string]any{"inline_data": map[string]any{
+			"mime_type": "application/pdf",
+			"data":      base64.StdEncoding.EncodeToString(pdf),
+		}})
+	}
+	parts = append(parts, map[string]any{"text": "Classify this email and extract the fields. Return ONLY this JSON:\n" + inboundFields + "\n\nEmail:\n" + content})
+	text, err := callGemini(apiKey, inboundSystem, parts)
+	if err != nil {
+		return nil, err
+	}
+	text = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(text), "```json"), "```"), "```"))
+	var r InboundResult
+	if err := json.Unmarshal([]byte(text), &r); err != nil {
+		return nil, fmt.Errorf("could not parse AI response")
+	}
+	r.Kind = strings.ToLower(strings.TrimSpace(r.Kind))
+	r.PaymentCode = strings.ReplaceAll(strings.TrimSpace(r.PaymentCode), " ", "")
+	return &r, nil
 }

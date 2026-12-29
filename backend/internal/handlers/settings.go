@@ -88,7 +88,7 @@ func (h *SettingsHandler) DeleteAccount(c *gin.Context) {
 	userID := c.MustGet("user_id").(string)
 	ctx := context.Background()
 
-	collections := []string{"bills", "userProviders", "userProviderTemplates", "expenses", "income", "fcmTokens", "members", "bankConnections", "settlements"}
+	collections := []string{"bills", "userProviders", "userProviderTemplates", "expenses", "income", "fcmTokens", "members", "bankConnections", "settlements", "inboundAddresses", "inboxItems", "inboundUsage"}
 
 	for _, col := range collections {
 		docs, err := h.fs.Collection(col).Where("user_id", "==", userID).Documents(ctx).GetAll()

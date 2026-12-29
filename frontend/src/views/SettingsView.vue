@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
+import InboundEmailCard from '@/components/InboundEmailCard.vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import type { SharedAccess } from '@/types'
 import { updateProfile, sendPasswordResetEmail, deleteUser, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth'
@@ -1072,6 +1073,11 @@ async function confirmDeleteAccount() {
           </button>
         </div>
       </div>
+    </section>
+
+    <!-- Email forwarding -->
+    <section v-if="tab === 'data'" class="bg-surface rounded-2xl border border-white/[0.06] p-5">
+      <InboundEmailCard />
     </section>
 
     <!-- Bank connection -->

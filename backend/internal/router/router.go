@@ -67,6 +67,10 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	// Scheduler-called endpoint (authenticated via X-Scheduler-Secret header)
 	api.POST("/notify/send-reminders", notifyH.SendReminders)
 
+	// Forwarded email from the Cloudflare Email Worker (X-Inbound-Secret header)
+	inboundH := handlers.NewInboundHandler(fs, pusher)
+	api.POST("/inbound/email", inboundH.ReceiveEmail)
+
 	protected := api.Group("/")
 	protected.Use(authMW, rateMW)
 	{
@@ -89,6 +93,11 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.PATCH("/bills/:id/pay-partial", billsH.MarkPartialPaid)
 		protected.PATCH("/bills/:id/unpay", billsH.MarkUnpaid)
 		protected.PATCH("/bills/:id/standing-order", billsH.SetStandingOrder)
+
+		protected.GET("/inbound/address", inboundH.GetAddress)
+		protected.POST("/inbound/address/rotate", inboundH.RotateAddress)
+		protected.GET("/inbound/items", inboundH.ListItems)
+		protected.POST("/inbound/items/:id/resolve", inboundH.ResolveItem)
 		protected.POST("/bills/copy-month", billsH.CopyMonth)
 		protected.POST("/bills/scan", scanH.ScanBill)
 		protected.POST("/bills/parse-email", scanH.ParseEmail)

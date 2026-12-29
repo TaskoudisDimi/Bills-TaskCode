@@ -54,8 +54,10 @@ type Bill struct {
 	PaymentCardID  string       `json:"payment_card_id" firestore:"payment_card_id"`
 	AutoPay        bool         `json:"auto_pay" firestore:"auto_pay"`   // paid by standing order (πάγια εντολή)
 	AutoPaid       bool         `json:"auto_paid" firestore:"auto_paid"` // marked paid by the standing-order job
-	Recurring      bool         `json:"recurring" firestore:"recurring"`
-	AttachmentURL  string       `json:"attachment_url" firestore:"attachment_url"`
+	// Source is how the bill got in: "" (typed or scanned) or "email" (forwarded).
+	Source        string `json:"source,omitempty" firestore:"source,omitempty"`
+	Recurring     bool   `json:"recurring" firestore:"recurring"`
+	AttachmentURL string `json:"attachment_url" firestore:"attachment_url"`
 	// Splitting between household members (Splitwise-style). Empty SplitMemberIDs = not split.
 	PaidByMemberID string    `json:"paid_by_member_id" firestore:"paid_by_member_id"`
 	SplitMemberIDs []string  `json:"split_member_ids" firestore:"split_member_ids"`
