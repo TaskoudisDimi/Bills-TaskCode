@@ -13,7 +13,7 @@
             </div>
             <div class="flex-1 min-w-0">
               <p class="text-sm font-bold text-white">AI Αυτόματη Πληρωμή</p>
-              <p v-if="activeBill" class="text-xs text-gray-400 truncate">{{ activeBill.user_provider?.nickname || activeBill.user_provider?.provider?.name }} — {{ formatAmount(activeBill.amount) }}</p>
+              <p v-if="activeBill" class="text-xs text-gray-400 truncate">{{ activeBill.user_provider?.nickname || activeBill.user_provider?.provider?.name }} — {{ formatAmount(payAmount || activeBill.amount) }}</p>
               <p v-else class="text-xs text-gray-400">Επίλεξε λογαριασμό</p>
             </div>
             <button v-if="!isRunning" @click="close" class="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-white rounded-xl hover:bg-white/[0.06] transition-colors">
@@ -322,7 +322,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', v: boolean): void
-  (e: 'paid', billId: string): void
+  (e: 'paid', billId: string, amount: number): void
 }>()
 
 function formatAmount(v: number): string {
@@ -531,7 +531,7 @@ function handleAgentEvent(event: Record<string, any>) {
   if (type === 'success') {
     phase.value = 'success'
     successRef.value = event.reference || message || ''
-    if (activeBill.value) emit('paid', activeBill.value.id)
+    if (activeBill.value) emit('paid', activeBill.value.id, payAmount.value || activeBill.value.amount)
   }
 
   if (type === 'error') {

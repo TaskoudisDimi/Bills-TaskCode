@@ -35,6 +35,15 @@ const filterStatus = ref<BillStatus | 'all'>('all')
 const filterMember = ref<string>('all')
 const filterMonth = ref<string>(currentMonth())
 const { openPay, openHistory } = usePaySheet()
+
+// AI agent reported a confirmed payment: full amount → paid, less → partial
+async function onAgentPaid(id: string, amount: number) {
+  showAgentModal.value = false
+  const bill = unref(store.bills).find(b => b.id === id)
+  const total = (bill?.paid_amount || 0) + amount
+  if (!bill || total >= bill.amount - 0.005) await store.markPaid(id)
+  else await store.markPartialPaid(id, total)
+}
 const selected = ref<Set<string>>(new Set())
 const saving = ref(false)
 const viewMode = ref<'list' | 'history' | 'calendar'>('list')
@@ -2421,7 +2430,7 @@ async function onQrFileSelected(event: Event) {
   <AgentPayModal
     v-model="showAgentModal"
     :bill="agentBill"
-    @paid="(id) => { store.markPaid(id); showAgentModal = false }"
+    @paid="onAgentPaid"
   />
 
   <!-- Camera QR Modal -->

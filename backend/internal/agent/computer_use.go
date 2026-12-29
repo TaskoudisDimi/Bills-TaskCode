@@ -231,6 +231,16 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 		if idx := strings.Index(respText, "USER_INPUT_REQUIRED:"); idx >= 0 {
 			rest := strings.SplitN(respText[idx:], "USER_INPUT_REQUIRED:", 2)[1]
 			prompt := strings.TrimSpace(strings.SplitN(rest, "\n", 2)[0])
+			// Never let a completion marker ride along with a question
+			if i := strings.Index(prompt, "PAYMENT_COMPLETE"); i >= 0 {
+				prompt = strings.TrimSpace(prompt[:i])
+			}
+			// The model gave up and is telling the user to pay manually:
+			// end the job honestly instead of waiting for an answer.
+			if isManualHandoff(prompt) {
+				emit("error", "Η αυτόματη πληρωμή δεν ήταν δυνατή σε αυτή τη σελίδα. Πλήρωσε με το κουμπί «Πλήρωσε» (αντιγραφή RF + e-banking).")
+				return
+			}
 			out <- Event{Type: "user_input_required", JobID: cfg.JobID, Message: prompt}
 			select {
 			case answer := <-cfg.OTPCh:
@@ -248,7 +258,7 @@ func RunLoop(ctx context.Context, cfg JobConfig, out chan<- Event) {
 			}
 		}
 
-		if strings.Contains(respText, "PAYMENT_COMPLETE") {
+		if isCompletion(respText) {
 			ref := strings.TrimSpace(strings.SplitN(respText, "PAYMENT_COMPLETE", 2)[1])
 			ref = strings.SplitN(ref, "\n", 2)[0]
 			// Extract and emit session cookies for future reuse
@@ -396,7 +406,7 @@ func buildSystemPrompt(cfg JobConfig) string {
 7. Αν χρειάζεσαι οποιαδήποτε άλλη πληροφορία από τον χρήστη (π.χ. αριθμός κινητού, PIN, κωδικός), πες:
    "USER_INPUT_REQUIRED: [ερώτηση προς τον χρήστη]"
 7. Εισάγαγε τα στοιχεία κάρτας όταν ζητηθούν.
-8. Ολοκλήρωσε. Μόλις τελειώσει, πες: "PAYMENT_COMPLETE" και τον αριθμό επιβεβαίωσης.
+8. Ολοκλήρωσε. ΜΟΝΟ όταν βλέπεις στην οθόνη σελίδα επιβεβαίωσης με αριθμό συναλλαγής, γράψε σε δική του γραμμή: "PAYMENT_COMPLETE <αριθμός συναλλαγής>". ΠΟΤΕ μην το γράψεις αν δεν έχεις δει επιβεβαίωση, αν ζητάς κάτι από τον χρήστη ή αν τον παραπέμπεις να πληρώσει μόνος του.
 
 ΚΑΝΟΝΕΣ:
 - Πλήρωσε ΜΟΝΟ το ακριβές ποσό: %.2f EUR
@@ -746,4 +756,30 @@ func redactSecrets(msg, apiKey string) error {
 		msg = strings.ReplaceAll(msg, apiKey, "[redacted]")
 	}
 	return errors.New(keyParamRe.ReplaceAllString(msg, "${1}[redacted]"))
+}
+
+// isCompletion accepts PAYMENT_COMPLETE only as a standalone line in a reply
+// that is not also asking the user for something or handing off to them.
+func isCompletion(text string) bool {
+	if strings.Contains(text, "USER_INPUT_REQUIRED") || strings.Contains(text, "OTP_REQUIRED") {
+		return false
+	}
+	for _, line := range strings.Split(text, "\n") {
+		l := strings.TrimSpace(strings.Trim(strings.TrimSpace(line), "\"`*"))
+		if strings.HasPrefix(l, "PAYMENT_COMPLETE") {
+			return !isManualHandoff(text)
+		}
+	}
+	return false
+}
+
+// isManualHandoff detects replies telling the user to pay themselves.
+func isManualHandoff(text string) bool {
+	t := strings.ToLower(text)
+	for _, k := range []string{"e-banking", "ebanking", "web banking", "χρησιμοποιήστε την εφαρμογή", "πληρώστε μόνοι", "πραγματοποιήσετε την πληρωμή"} {
+		if strings.Contains(t, k) {
+			return true
+		}
+	}
+	return false
 }
