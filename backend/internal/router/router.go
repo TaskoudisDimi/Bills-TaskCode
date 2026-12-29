@@ -88,6 +88,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		protected.PATCH("/bills/:id/pay", billsH.MarkPaid)
 		protected.PATCH("/bills/:id/pay-partial", billsH.MarkPartialPaid)
 		protected.PATCH("/bills/:id/unpay", billsH.MarkUnpaid)
+		protected.PATCH("/bills/:id/standing-order", billsH.SetStandingOrder)
 		protected.POST("/bills/copy-month", billsH.CopyMonth)
 		protected.POST("/bills/scan", scanH.ScanBill)
 		protected.POST("/bills/parse-email", scanH.ParseEmail)

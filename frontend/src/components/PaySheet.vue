@@ -77,6 +77,26 @@ async function go(url: string) {
   step.value = 'confirm'
 }
 
+const togglingSO = ref(false)
+async function toggleStandingOrder() {
+  if (!bill.value || togglingSO.value) return
+  const next = !bill.value.auto_pay
+  togglingSO.value = true
+  try {
+    const res = await billsStore.setStandingOrder(bill.value.id, next)
+    if (bill.value) bill.value.auto_pay = next // in place: don't reset the sheet's step
+    markChanged()
+    const n = res.updated_ids?.length ?? 1
+    toast(next
+      ? `Πάγια εντολή ενεργή${n > 1 ? ` (${n} λογαριασμοί)` : ''}. Θα σημειώνεται αυτόματα πληρωμένος στη λήξη.`
+      : `Η πάγια εντολή απενεργοποιήθηκε${n > 1 ? ` (${n} λογαριασμοί)` : ''}.`, 'success')
+  } catch {
+    toast('Δεν ήταν δυνατή η αλλαγή της πάγιας εντολής', 'error')
+  } finally {
+    togglingSO.value = false
+  }
+}
+
 function chooseBank(k: string) {
   bankKey.value = k
   localStorage.setItem(BANK_KEY, k)
@@ -190,6 +210,19 @@ onUnmounted(() => {
             Πληρώνεται με πάγια εντολή · θα σημειωθεί αυτόματα πληρωμένος στη λήξη. Πλήρωσε από εδώ μόνο αν θέλεις να τον εξοφλήσεις νωρίτερα.
           </p>
           <p v-if="bill.auto_paid && isPaid" class="mt-3 text-xs text-emerald-300">Σημειώθηκε αυτόματα (πάγια εντολή). Αν δεν χρεώθηκες, χρησιμοποίησε την «Αναίρεση» από τους Λογαριασμούς.</p>
+
+          <!-- Standing order on/off -->
+          <button type="button" role="switch" :aria-checked="!!bill.auto_pay" :disabled="togglingSO" @click="toggleStandingOrder"
+            class="mt-3 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border transition-colors text-left disabled:opacity-60"
+            :class="bill.auto_pay ? 'bg-emerald-950/40 border-emerald-700/50' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.12]'">
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium" :class="bill.auto_pay ? 'text-emerald-200' : 'text-gray-200'">Πάγια εντολή</p>
+              <p class="text-[11px] text-gray-500">Για όλους τους απλήρωτους λογαριασμούς {{ name }}</p>
+            </div>
+            <div class="relative w-11 h-6 rounded-full transition-colors shrink-0" :class="bill.auto_pay ? 'bg-emerald-600' : 'bg-white/[0.1]'">
+              <span class="absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200" :class="bill.auto_pay ? 'translate-x-5' : 'translate-x-0'" />
+            </div>
+          </button>
           <!-- RF code -->
           <button v-if="rf" @click="copyRF" class="mt-4 w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl border transition-colors text-left"
             :class="copied ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05]'">

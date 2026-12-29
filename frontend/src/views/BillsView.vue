@@ -44,6 +44,20 @@ async function onAgentPaid(id: string, amount: number) {
   if (!bill || total >= bill.amount - 0.005) await store.markPaid(id)
   else await store.markPartialPaid(id, total)
 }
+
+// Standing order on/off, applied to every unpaid bill of the same provider
+async function toggleStandingOrder(bill: Bill) {
+  const next = !bill.auto_pay
+  try {
+    const res = await store.setStandingOrder(bill.id, next)
+    const n = res.updated_ids?.length ?? 1
+    toast(next
+      ? `Πάγια εντολή ενεργή${n > 1 ? ` (${n} λογαριασμοί)` : ''}`
+      : `Η πάγια εντολή απενεργοποιήθηκε${n > 1 ? ` (${n} λογαριασμοί)` : ''}`, 'success')
+  } catch {
+    toast('Δεν ήταν δυνατή η αλλαγή της πάγιας εντολής', 'error')
+  }
+}
 const selected = ref<Set<string>>(new Set())
 const saving = ref(false)
 const viewMode = ref<'list' | 'history' | 'calendar'>('list')
@@ -1831,6 +1845,16 @@ async function onQrFileSelected(event: Event) {
               >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>
                 {{ locale === 'el' ? 'Ιστορικό' : 'History' }}
+              </button>
+              <!-- Standing order on/off -->
+              <button
+                v-if="item.bill.shared_permission !== 'read'"
+                @click="toggleStandingOrder(item.bill); openActionMenuId = null"
+                class="flex flex-col items-center gap-1 py-2 rounded-xl transition-colors text-xs font-medium"
+                :class="item.bill.auto_pay ? 'bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/20' : 'bg-white/[0.04] text-gray-300 hover:bg-white/[0.08]'"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                {{ item.bill.auto_pay ? 'Πάγια: ON' : 'Πάγια: OFF' }}
               </button>
               <!-- AI pay -->
               <button

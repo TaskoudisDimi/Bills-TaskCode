@@ -82,6 +82,15 @@ export const useBillsStore = defineStore('bills', () => {
     return data
   }
 
+  // Standing order on/off: applies to this bill and every unpaid bill of the same provider.
+  async function setStandingOrder(id: string, enabled: boolean) {
+    const { data } = await api.patch<{ bill: Bill; updated_ids: string[] }>(`/bills/${id}/standing-order`, { enabled })
+    const touched = new Set(data.updated_ids ?? [id])
+    bills.value = safeArr<Bill>(bills).map(b => touched.has(b.id) ? { ...b, auto_pay: enabled } : b)
+    await fetchDashboard()
+    return data
+  }
+
   async function markPaid(id: string) {
     const { data } = await api.patch<Bill>(`/bills/${id}/pay`)
     const arr = safeArr<Bill>(bills)
@@ -266,7 +275,7 @@ export const useBillsStore = defineStore('bills', () => {
   return {
     bills, userProviders, providers, providerTemplates, dashboard, loading,
     billsHasMore, billsNextCursor,
-    fetchDashboard, fetchBills, loadMoreBills, fetchAnalytics, createBill, updateBill, markPaid, markPartialPaid, markUnpaid, deleteBill, bulkDeleteBills, copyMonth,
+    fetchDashboard, fetchBills, loadMoreBills, fetchAnalytics, createBill, updateBill, setStandingOrder, markPaid, markPartialPaid, markUnpaid, deleteBill, bulkDeleteBills, copyMonth,
     fetchProviders, fetchUserProviders, addUserProvider, updateUserProvider, deleteUserProvider,
     fetchProviderTemplates, createProviderTemplate, deleteProviderTemplate,
     scanBill, parseEmail, scanEmails, registerNotificationToken, startRealtimeSync, stopRealtimeSync,

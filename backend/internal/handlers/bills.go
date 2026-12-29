@@ -744,6 +744,74 @@ func (h *BillsHandler) MarkUnpaid(c *gin.Context) {
 	c.JSON(http.StatusOK, bill)
 }
 
+// SetStandingOrder turns the standing order (auto_pay) on or off for a bill and
+// for every other unpaid bill of the same provider, so the choice sticks for
+// the months already created. Future recurring bills copy it from the bill
+// that was paid before them.
+func (h *BillsHandler) SetStandingOrder(c *gin.Context) {
+	userID := c.MustGet("user_id").(string)
+	id := c.Param("id")
+	ctx := context.Background()
+
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.Enabled == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "enabled is required"})
+		return
+	}
+
+	doc, err := h.bills(ctx).Doc(id).Get(ctx)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		return
+	}
+	var bill models.Bill
+	doc.DataTo(&bill)
+	if !h.canWriteBill(ctx, userID, bill.UserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+
+	now := time.Now()
+	updates := []firestore.Update{
+		{Path: "auto_pay", Value: *req.Enabled},
+		{Path: "updated_at", Value: now},
+	}
+	if _, err := h.bills(ctx).Doc(id).Update(ctx, updates); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not update bill"})
+		return
+	}
+	ids := []string{id}
+
+	if bill.UserProviderID != "" {
+		docs, err := h.bills(ctx).
+			Where("user_id", "==", bill.UserID).
+			Where("user_provider_id", "==", bill.UserProviderID).
+			Documents(ctx).GetAll()
+		if err == nil {
+			for _, d := range docs {
+				if d.Ref.ID == id {
+					continue
+				}
+				var other models.Bill
+				d.DataTo(&other)
+				if other.Status == "paid" || other.AutoPay == *req.Enabled {
+					continue
+				}
+				if _, err := d.Ref.Update(ctx, updates); err == nil {
+					ids = append(ids, d.Ref.ID)
+				}
+			}
+		}
+	}
+
+	bill.ID = id
+	bill.AutoPay = *req.Enabled
+	bill.UpdatedAt = now
+	c.JSON(http.StatusOK, gin.H{"bill": bill, "updated_ids": ids})
+}
+
 type MonthStat struct {
 	Month    string  `json:"month"`
 	Bills    float64 `json:"bills"`
