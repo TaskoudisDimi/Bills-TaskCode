@@ -12,6 +12,7 @@ import SearchModal from '@/components/SearchModal.vue'
 import AgentPayModal from '@/components/AgentPayModal.vue'
 import PaySheet from '@/components/PaySheet.vue'
 import ProviderHistory from '@/components/ProviderHistory.vue'
+import StandingOrderGuide from '@/components/StandingOrderGuide.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -397,6 +398,7 @@ const settingsIcon = `<path stroke-linecap="round" stroke-linejoin="round" d="M9
       </RouterLink>
       <PaySheet />
       <ProviderHistory />
+      <StandingOrderGuide />
       <AgentPayModal
         v-model="showAgentModal"
         @paid="showAgentModal = false"

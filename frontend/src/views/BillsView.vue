@@ -34,7 +34,7 @@ const editingBill = ref<string | null>(null)
 const filterStatus = ref<BillStatus | 'all'>('all')
 const filterMember = ref<string>('all')
 const filterMonth = ref<string>(currentMonth())
-const { openPay, openHistory } = usePaySheet()
+const { openPay, openHistory, openStandingOrder } = usePaySheet()
 
 // AI agent reported a confirmed payment: full amount → paid, less → partial
 async function onAgentPaid(id: string, amount: number) {
@@ -48,6 +48,7 @@ async function onAgentPaid(id: string, amount: number) {
 // Standing order on/off, applied to every unpaid bill of the same provider
 async function toggleStandingOrder(bill: Bill) {
   const next = !bill.auto_pay
+  if (next) { openStandingOrder(bill); return }
   try {
     const res = await store.setStandingOrder(bill.id, next)
     const n = res.updated_ids?.length ?? 1

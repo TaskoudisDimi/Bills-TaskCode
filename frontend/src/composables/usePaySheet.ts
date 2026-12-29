@@ -8,12 +8,21 @@ const historyProviderId = ref<string | null>(null)
 // Bumped after every payment made from the sheet, so views showing a
 // month other than the current one can refetch.
 const paidVersion = ref(0)
+// Bill whose standing-order setup guide is open
+const standingOrderBill = ref<Bill | null>(null)
 
 export function usePaySheet() {
   return {
     payBill,
     historyProviderId,
     paidVersion,
+    standingOrderBill,
+    openStandingOrder(bill: Bill) {
+      standingOrderBill.value = bill
+    },
+    closeStandingOrder() {
+      standingOrderBill.value = null
+    },
     openPay(bill: Bill) {
       historyProviderId.value = null
       payBill.value = bill

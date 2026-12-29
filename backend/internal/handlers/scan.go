@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -16,7 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-var claudeHTTPClient = &http.Client{Timeout: 30 * time.Second}
+var scanHTTPClient = &http.Client{Timeout: 45 * time.Second}
 
 // dailyScanLimit is the maximum AI scan calls a user can make per day across all scan endpoints.
 const dailyScanLimit = 30
@@ -107,7 +108,7 @@ func (h *ScanHandler) ScanEmails(c *gin.Context) {
 	results := make([]*ScanResult, 0, len(req.Emails))
 	for _, e := range req.Emails {
 		content := fmt.Sprintf("Subject: %s\nFrom: %s\nDate: %s\n\n%s", e.Subject, e.From, e.Date, e.Body)
-		result, err := callClaudeEmailText(h.apiKey, content)
+		result, err := extractBillFromEmail(h.apiKey, content)
 		if err != nil || result == nil || result.Amount == nil {
 			results = append(results, nil)
 			continue
@@ -138,7 +139,7 @@ func (h *ScanHandler) ParseEmail(c *gin.Context) {
 		return
 	}
 
-	result, err := callClaudeEmailText(h.apiKey, req.Content)
+	result, err := extractBillFromEmail(h.apiKey, req.Content)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not parse email: " + err.Error()})
 		return
@@ -174,7 +175,7 @@ func (h *ScanHandler) ScanBill(c *gin.Context) {
 	mediaType := detectMediaType(header.Filename, header.Header.Get("Content-Type"))
 	encoded := base64.StdEncoding.EncodeToString(data)
 
-	result, err := callClaudeVision(h.apiKey, encoded, mediaType)
+	result, err := extractBillFromFile(h.apiKey, encoded, mediaType)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not analyse file: " + err.Error()})
 		return
@@ -203,163 +204,107 @@ func detectMediaType(filename, contentType string) string {
 	}
 }
 
-func callClaudeVision(apiKey, base64Data, mediaType string) (*ScanResult, error) {
-	var contentItem map[string]interface{}
-
-	if mediaType == "application/pdf" {
-		contentItem = map[string]interface{}{
-			"type": "document",
-			"source": map[string]interface{}{
-				"type":       "base64",
-				"media_type": "application/pdf",
-				"data":       base64Data,
-			},
-		}
-	} else {
-		contentItem = map[string]interface{}{
-			"type": "image",
-			"source": map[string]interface{}{
-				"type":       "base64",
-				"media_type": mediaType,
-				"data":       base64Data,
-			},
-		}
+// scanModel is the Gemini model that reads bills. Free tier is enough for
+// the daily per-user limit above. GEMINI_SCAN_MODEL overrides it.
+func scanModel() string {
+	if m := strings.TrimSpace(os.Getenv("GEMINI_SCAN_MODEL")); m != "" {
+		return m
 	}
-
-	requestBody := map[string]interface{}{
-		"model":      "claude-haiku-4-5-20251001",
-		"max_tokens": 512,
-		"system":     "You extract billing information from documents and images. Return ONLY valid JSON, no markdown, no explanation.",
-		"messages": []map[string]interface{}{
-			{
-				"role": "user",
-				"content": []interface{}{
-					contentItem,
-					map[string]interface{}{
-						"type": "text",
-						"text": `Extract billing information from this document. Return ONLY this JSON (null for any field you cannot find):
-{"provider_name":"company or issuer name","amount":0.00,"due_date":"YYYY-MM-DD","issued_date":"YYYY-MM-DD","notes":"brief note","payment_code":"RF code or payment reference number if present, else empty string"}`,
-					},
-				},
-			},
-		},
-	}
-
-	bodyBytes, err := json.Marshal(requestBody)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("POST", "https://api.anthropic.com/v1/messages", bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
-
-	resp, err := claudeHTTPClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("claude API error %d: %s", resp.StatusCode, string(body))
-	}
-
-	var claudeResp struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&claudeResp); err != nil {
-		return nil, err
-	}
-	if len(claudeResp.Content) == 0 {
-		return nil, fmt.Errorf("empty response from Claude")
-	}
-
-	text := strings.TrimSpace(claudeResp.Content[0].Text)
-	text = strings.TrimPrefix(text, "```json")
-	text = strings.TrimPrefix(text, "```")
-	text = strings.TrimSuffix(text, "```")
-	text = strings.TrimSpace(text)
-
-	var result ScanResult
-	if err := json.Unmarshal([]byte(text), &result); err != nil {
-		return nil, fmt.Errorf("could not parse response: %s", text)
-	}
-
-	return &result, nil
+	return "gemini-3.5-flash-lite"
 }
 
-func callClaudeEmailText(apiKey, emailContent string) (*ScanResult, error) {
-	requestBody := map[string]interface{}{
-		"model":      "claude-haiku-4-5-20251001",
-		"max_tokens": 512,
-		"system":     "You extract billing information from email text. Return ONLY valid JSON, no markdown, no explanation.",
-		"messages": []map[string]interface{}{
-			{
-				"role": "user",
-				"content": `Extract billing information from this email. Return ONLY this JSON (null for any field you cannot find):
-{"provider_name":"company or issuer name","amount":0.00,"due_date":"YYYY-MM-DD","issued_date":"YYYY-MM-DD","notes":"brief note","payment_code":"RF code or payment reference number if present, else empty string"}
+const scanFields = `{"provider_name":"company or issuer name","amount":0.00,"due_date":"YYYY-MM-DD","issued_date":"YYYY-MM-DD","notes":"brief note","payment_code":"RF code or payment reference number if present, else empty string"}`
 
-Email content:
-` + emailContent,
-			},
+const scanSystem = "You extract billing information from Greek and English utility bills, invoices and payment notices. " +
+	"amount is the total amount due in EUR as a number. due_date is the payment deadline. " +
+	"payment_code is the RF code (starts with RF) or the electronic payment code; copy it exactly, without spaces. " +
+	"Return ONLY valid JSON."
+
+// extractBillFromFile reads a photo or PDF of a bill.
+func extractBillFromFile(apiKey, base64Data, mediaType string) (*ScanResult, error) {
+	return callGeminiScan(apiKey, []map[string]any{
+		{"inline_data": map[string]any{"mime_type": mediaType, "data": base64Data}},
+		{"text": "Extract billing information from this document. Return ONLY this JSON (null for any field you cannot find):\n" + scanFields},
+	})
+}
+
+// extractBillFromEmail reads the text of a bill notification email.
+func extractBillFromEmail(apiKey, emailContent string) (*ScanResult, error) {
+	return callGeminiScan(apiKey, []map[string]any{
+		{"text": "Extract billing information from this email. Return ONLY this JSON (null for any field you cannot find):\n" + scanFields + "\n\nEmail content:\n" + emailContent},
+	})
+}
+
+func callGeminiScan(apiKey string, parts []map[string]any) (*ScanResult, error) {
+	body := map[string]any{
+		"system_instruction": map[string]any{"parts": []map[string]any{{"text": scanSystem}}},
+		"contents":           []map[string]any{{"role": "user", "parts": parts}},
+		"generationConfig": map[string]any{
+			"maxOutputTokens":  1024,
+			"temperature":      0,
+			"responseMimeType": "application/json",
 		},
 	}
-
-	bodyBytes, err := json.Marshal(requestBody)
+	bodyBytes, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequest("POST", "https://api.anthropic.com/v1/messages", bytes.NewReader(bodyBytes))
+	// Key in a header, never in the URL, so it cannot leak through error text.
+	url := "https://generativelanguage.googleapis.com/v1beta/models/" + scanModel() + ":generateContent"
+	req, err := http.NewRequest("POST", url, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("x-goog-api-key", apiKey)
 
-	resp, err := claudeHTTPClient.Do(req)
+	resp, err := scanHTTPClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("AI request failed")
 	}
 	defer resp.Body.Close()
-
+	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("claude API error %d: %s", resp.StatusCode, string(body))
+		msg := string(b)
+		if len(msg) > 300 {
+			msg = msg[:300]
+		}
+		return nil, fmt.Errorf("AI API error %d: %s", resp.StatusCode, strings.ReplaceAll(msg, apiKey, "[redacted]"))
 	}
 
-	var claudeResp struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
+	var gr struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&claudeResp); err != nil {
+	if err := json.Unmarshal(b, &gr); err != nil {
 		return nil, err
 	}
-	if len(claudeResp.Content) == 0 {
-		return nil, fmt.Errorf("empty response from Claude")
+	if len(gr.Candidates) == 0 || len(gr.Candidates[0].Content.Parts) == 0 {
+		return nil, fmt.Errorf("empty AI response")
 	}
+	var sb strings.Builder
+	for _, p := range gr.Candidates[0].Content.Parts {
+		sb.WriteString(p.Text)
+	}
+	return parseScanJSON(sb.String())
+}
 
-	text := strings.TrimSpace(claudeResp.Content[0].Text)
+func parseScanJSON(text string) (*ScanResult, error) {
+	text = strings.TrimSpace(text)
 	text = strings.TrimPrefix(text, "```json")
 	text = strings.TrimPrefix(text, "```")
 	text = strings.TrimSuffix(text, "```")
 	text = strings.TrimSpace(text)
-
 	var result ScanResult
 	if err := json.Unmarshal([]byte(text), &result); err != nil {
-		return nil, fmt.Errorf("could not parse response: %s", text)
+		return nil, fmt.Errorf("could not parse AI response")
 	}
-
+	result.PaymentCode = strings.ReplaceAll(strings.TrimSpace(result.PaymentCode), " ", "")
 	return &result, nil
 }

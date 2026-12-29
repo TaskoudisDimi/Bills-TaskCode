@@ -33,7 +33,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	billsH := handlers.NewBillsHandler(fs, pusher)
 	expensesH := handlers.NewExpensesHandler(fs)
 	incomeH := handlers.NewIncomeHandler(fs)
-	scanH := handlers.NewScanHandler(anthropicKey, fs)
+	scanH := handlers.NewScanHandler(os.Getenv("GEMINI_API_KEY"), fs)
 	var emailClient *email.Client
 	if resendAPIKey != "" {
 		emailClient = email.NewClient(resendAPIKey, resendFromEmail)

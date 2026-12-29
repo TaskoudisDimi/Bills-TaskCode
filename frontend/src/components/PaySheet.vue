@@ -9,18 +9,9 @@ import { formatAmount, formatDate } from '@/utils/format'
 
 const billsStore = useBillsStore()
 const { toast } = useToast()
-const { payBill: bill, closePay, openHistory, markChanged } = usePaySheet()
+const { payBill: bill, closePay, openHistory, markChanged, openStandingOrder } = usePaySheet()
 
-// Bank shortcuts. Only Piraeus has a verified direct login URL; for the rest
-// we open the bank's official homepage, which has the e-banking login button.
-const BANKS = [
-  { key: 'piraeus', name: 'Πειραιώς', url: 'https://www.ebanking.piraeusbank.gr' },
-  { key: 'nbg', name: 'Εθνική', url: 'https://www.nbg.gr' },
-  { key: 'eurobank', name: 'Eurobank', url: 'https://www.eurobank.gr' },
-  { key: 'alpha', name: 'Alpha Bank', url: 'https://www.alpha.gr' },
-] as const
-const BANK_KEY = 'pay-sheet-bank'
-const CUSTOM_KEY = 'pay-sheet-bank-url'
+import { BANKS, BANK_KEY, CUSTOM_KEY } from '@/utils/banks'
 
 type Step = 'start' | 'confirm' | 'partial'
 const step = ref<Step>('start')
@@ -81,6 +72,8 @@ const togglingSO = ref(false)
 async function toggleStandingOrder() {
   if (!bill.value || togglingSO.value) return
   const next = !bill.value.auto_pay
+  // Turning it on: first help the user set it up at the bank or provider
+  if (next) { openStandingOrder(bill.value); return }
   togglingSO.value = true
   try {
     const res = await billsStore.setStandingOrder(bill.value.id, next)
