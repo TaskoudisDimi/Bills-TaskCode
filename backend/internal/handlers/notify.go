@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -98,8 +100,9 @@ func (h *NotifyHandler) StartDailyReminders(ctx context.Context) {
 			return
 		}
 		autoPaid := h.RunStandingOrders(ctx)
+		headsUp := h.RunStandingOrderHeadsUp(ctx)
 		sent, failed, emailSent := h.RunReminders(ctx)
-		log.Printf("daily job: standing orders=%d, reminders push sent=%d failed=%d email=%d", autoPaid, sent, failed, emailSent)
+		log.Printf("daily job: standing orders=%d, heads-up=%d, reminders push sent=%d failed=%d email=%d", autoPaid, headsUp, sent, failed, emailSent)
 	}
 	go func() {
 		tick()
@@ -305,4 +308,135 @@ func (h *NotifyHandler) RunStandingOrders(ctx context.Context) int {
 		}
 	}
 	return count
+}
+
+// usualRise is how much above the provider's average a standing-order bill
+// must be before the heads-up warns about it.
+const usualRise = 0.20
+
+type headsUpItem struct {
+	billID  string
+	name    string
+	amount  float64
+	average float64 // average of earlier bills of the provider; 0 = unknown
+}
+
+// RunStandingOrderHeadsUp pushes, the day before, which standing orders will
+// be charged tomorrow, so the user can top up the account, and warns when a
+// bill is well above the provider's usual amount. Returns the users notified.
+func (h *NotifyHandler) RunStandingOrderHeadsUp(ctx context.Context) int {
+	if h.app == nil {
+		return 0
+	}
+	loc, err := time.LoadLocation("Europe/Athens")
+	if err != nil {
+		loc = time.FixedZone("EET", 2*3600)
+	}
+	ty, tm, td := time.Now().In(loc).AddDate(0, 0, 1).Date()
+
+	docs, err := h.fs.Collection("bills").Where("auto_pay", "==", true).Documents(ctx).GetAll()
+	if err != nil {
+		log.Printf("standing order heads-up: query: %v", err)
+		return 0
+	}
+
+	byUser := map[string][]headsUpItem{}
+	for _, doc := range docs {
+		var b models.Bill
+		if doc.DataTo(&b) != nil || b.Status == "paid" {
+			continue
+		}
+		if y, m, d := b.DueDate.In(loc).Date(); y != ty || m != tm || d != td {
+			continue
+		}
+		owed := b.Amount - b.PaidAmount
+		if owed <= 0 {
+			continue
+		}
+		byUser[b.UserID] = append(byUser[b.UserID], headsUpItem{
+			billID:  doc.Ref.ID,
+			name:    billName(b),
+			amount:  owed,
+			average: h.providerAverage(ctx, b, doc.Ref.ID),
+		})
+	}
+
+	pusher := NewPusher(h.fs, h.app)
+	notified := 0
+	for uid, items := range byUser {
+		if s := loadSettings(ctx, h.fs, uid); s.StandingOrderAlerts != nil && !*s.StandingOrderAlerts {
+			continue
+		}
+		title, body := buildHeadsUp(items)
+		data := map[string]string{"type": "standing_order_heads_up"}
+		if len(items) == 1 {
+			data["bill_id"] = items[0].billID
+		}
+		if err := pusher.SendToUser(ctx, uid, title, body, data); err != nil {
+			log.Printf("standing order heads-up for %s not sent: %v", uid, err)
+			continue
+		}
+		notified++
+	}
+	return notified
+}
+
+// providerAverage is the average of up to the 6 latest earlier bills of the
+// same provider, or 0 when there are none.
+func (h *NotifyHandler) providerAverage(ctx context.Context, b models.Bill, billID string) float64 {
+	if b.UserProviderID == "" {
+		return 0
+	}
+	docs, err := h.fs.Collection("bills").
+		Where("user_id", "==", b.UserID).
+		Where("user_provider_id", "==", b.UserProviderID).
+		Documents(ctx).GetAll()
+	if err != nil {
+		return 0
+	}
+	var prev []models.Bill
+	for _, d := range docs {
+		var o models.Bill
+		if d.Ref.ID == billID || d.DataTo(&o) != nil || o.Amount <= 0 || !o.DueDate.Before(b.DueDate) {
+			continue
+		}
+		prev = append(prev, o)
+	}
+	sort.Slice(prev, func(i, j int) bool { return prev[i].DueDate.After(prev[j].DueDate) })
+	if len(prev) > 6 {
+		prev = prev[:6]
+	}
+	if len(prev) == 0 {
+		return 0
+	}
+	sum := 0.0
+	for _, o := range prev {
+		sum += o.Amount
+	}
+	return sum / float64(len(prev))
+}
+
+func buildHeadsUp(items []headsUpItem) (title, body string) {
+	total := 0.0
+	for _, it := range items {
+		total += it.amount
+	}
+	if len(items) == 1 {
+		title = "Αύριο χρεώνεται πάγια εντολή"
+		body = fmt.Sprintf("%s: €%.2f. Έλεγξε ότι υπάρχει υπόλοιπο στον λογαριασμό χρέωσης.", items[0].name, items[0].amount)
+	} else {
+		title = fmt.Sprintf("Αύριο χρεώνονται %d πάγιες · €%.2f", len(items), total)
+		parts := make([]string, 0, len(items))
+		for _, it := range items {
+			parts = append(parts, fmt.Sprintf("%s €%.2f", it.name, it.amount))
+		}
+		body = strings.Join(parts, ", ") + ". Έλεγξε ότι υπάρχει υπόλοιπο."
+	}
+	for _, it := range items {
+		if it.average > 0 && it.amount >= it.average*(1+usualRise) {
+			body += fmt.Sprintf(" ⚠ %s: %d%% πάνω από το συνηθισμένο (μ.ο. €%.2f).",
+				it.name, int(math.Round((it.amount/it.average-1)*100)), it.average)
+		}
+	}
+	return title, body
 }

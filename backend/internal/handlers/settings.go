@@ -27,6 +27,9 @@ type UserSettings struct {
 	PayDay int `json:"pay_day" firestore:"pay_day"`
 	// PriceAlerts: nil (never set) means enabled.
 	PriceAlerts *bool `json:"price_alerts" firestore:"price_alerts"`
+	// StandingOrderAlerts: push the day before a standing order is charged.
+	// nil (never set) means enabled.
+	StandingOrderAlerts *bool `json:"standing_order_alerts" firestore:"standing_order_alerts"`
 }
 
 func (h *SettingsHandler) GetSettings(c *gin.Context) {

@@ -866,6 +866,22 @@ async function confirmDeleteAccount() {
           </button>
         </div>
 
+        <div class="flex items-center justify-between pt-4 border-t border-white/[0.05]">
+          <div>
+            <p class="text-sm font-medium text-gray-200">Ειδοποίηση πριν από πάγια εντολή</p>
+            <p class="text-xs text-gray-500 mt-0.5">Μία μέρα πριν χρεωθεί, με το ποσό, ώστε να έχεις υπόλοιπο. Σε προειδοποιεί αν ο λογαριασμός είναι 20% ή και περισσότερο πάνω από τον μέσο όρο του παρόχου</p>
+          </div>
+          <button
+            @click="settingsStore.standingOrderAlerts = !settingsStore.standingOrderAlerts"
+            role="switch" :aria-checked="settingsStore.standingOrderAlerts"
+            class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ml-4"
+            :class="settingsStore.standingOrderAlerts ? 'bg-accent-600' : 'bg-white/[0.08]'"
+          >
+            <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"
+              :class="settingsStore.standingOrderAlerts ? 'translate-x-6' : 'translate-x-1'" />
+          </button>
+        </div>
+
         <button
           @click="saveNotifSettings"
           :disabled="savingNotif"
