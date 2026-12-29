@@ -525,6 +525,14 @@ watch(() => form.value.user_provider_id, (id) => {
   const last = unref(store.bills)
     .filter(b => b.user_provider_id === id)
     .sort((a, b) => b.due_date.localeCompare(a.due_date))[0]
+  // RF code: remembered on the provider, else the latest bill that had one
+  if (!form.value.payment_code) {
+    const up = unref(store.userProviders).find(p => p.id === id)
+    const withRF = unref(store.bills)
+      .filter(b => b.user_provider_id === id && b.payment_code)
+      .sort((a, b) => b.due_date.localeCompare(a.due_date))[0]
+    form.value.payment_code = up?.payment_code || withRF?.payment_code || ''
+  }
   if (!last) return
   if (!form.value.amount) form.value.amount = String(last.amount)
   if (!form.value.due_date) {

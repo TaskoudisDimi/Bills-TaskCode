@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"cloud.google.com/go/firestore"
 	"github.com/dimitris-taskou/cost-calculator/internal/models"
@@ -197,6 +198,8 @@ func (h *ProvidersHandler) UpdateUserProvider(c *gin.Context) {
 		Nickname   *string `json:"nickname"`
 		AccountNum *string `json:"account_num"`
 		PaymentURL *string `json:"payment_url"`
+		// RF code new bills of this provider start with
+		PaymentCode *string `json:"payment_code"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -204,6 +207,10 @@ func (h *ProvidersHandler) UpdateUserProvider(c *gin.Context) {
 	}
 
 	updates := []firestore.Update{}
+	if req.PaymentCode != nil {
+		up.PaymentCode = strings.TrimSpace(*req.PaymentCode)
+		updates = append(updates, firestore.Update{Path: "payment_code", Value: up.PaymentCode})
+	}
 	if req.Nickname != nil {
 		up.Nickname = *req.Nickname
 		updates = append(updates, firestore.Update{Path: "nickname", Value: *req.Nickname})

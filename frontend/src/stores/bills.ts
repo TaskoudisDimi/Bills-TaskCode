@@ -147,7 +147,7 @@ export const useBillsStore = defineStore('bills', () => {
     return data
   }
 
-  async function updateUserProvider(id: string, payload: { nickname?: string; account_num?: string; payment_url?: string }) {
+  async function updateUserProvider(id: string, payload: { nickname?: string; account_num?: string; payment_url?: string; payment_code?: string }) {
     const { data } = await api.put<UserProvider>(`/user/providers/${id}`, payload)
     const arr = safeArr<UserProvider>(userProviders)
     const idx = arr.findIndex(p => p.id === id)

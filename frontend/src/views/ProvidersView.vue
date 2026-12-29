@@ -163,15 +163,16 @@ async function saveTemplate() {
 }
 
 const editingProviderId = ref<string | null>(null)
-const editForm = ref({ nickname: '', account_num: '', payment_url: '' })
+const editForm = ref({ nickname: '', account_num: '', payment_url: '', payment_code: '' })
 const editSaving = ref(false)
 
-function openEditProvider(up: { id: string; nickname: string; account_num: string; provider?: { payment_url?: string } }) {
+function openEditProvider(up: { id: string; nickname: string; account_num: string; payment_code?: string; provider?: { payment_url?: string } }) {
   editingProviderId.value = up.id
   editForm.value = {
     nickname: up.nickname || '',
     account_num: up.account_num || '',
     payment_url: up.provider?.payment_url || '',
+    payment_code: up.payment_code || '',
   }
 }
 
@@ -183,6 +184,7 @@ async function saveEditProvider() {
       nickname: editForm.value.nickname || undefined,
       account_num: editForm.value.account_num || undefined,
       payment_url: editForm.value.payment_url,
+      payment_code: editForm.value.payment_code.trim(),
     })
     editingProviderId.value = null
   } finally {
@@ -257,6 +259,7 @@ async function deleteTemplate(id: string) {
                 <p class="text-sm font-semibold text-gray-50">{{ up.nickname || up.provider?.name }}</p>
                 <p class="text-xs text-gray-400">{{ categoryLabel(up.provider?.category) }}</p>
                 <p v-if="up.account_num" class="text-xs text-gray-500">{{ up.account_num }}</p>
+                <p v-if="up.payment_code" class="text-xs text-gray-500 font-mono truncate max-w-[200px]">RF {{ up.payment_code.replace(/^RF\s*/i, '') }}</p>
                 <p v-if="up.provider?.payment_url" class="text-xs text-blue-400 truncate max-w-[180px]">{{ up.provider.payment_url }}</p>
                 <p v-if="unpaidByProvider[up.id]" class="text-xs font-semibold text-orange-400 mt-0.5">
                   Χρωστάς: €{{ (unpaidByProvider[up.id] ?? 0).toFixed(2) }}
@@ -314,6 +317,16 @@ async function deleteTemplate(id: string) {
                   class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
                 />
               </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Κωδικός πληρωμής (RF)</label>
+              <input
+                v-model="editForm.payment_code"
+                type="text"
+                placeholder="RF00 0000 0000 0000"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm font-mono text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              />
+              <p class="text-[10px] text-gray-600 mt-1">Μπαίνει αυτόματα σε κάθε νέο λογαριασμό αυτού του παρόχου.</p>
             </div>
             <div>
               <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">URL Πληρωμής</label>

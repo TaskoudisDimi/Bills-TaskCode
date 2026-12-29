@@ -20,6 +20,9 @@ type UserProvider struct {
 	Provider   Provider `json:"provider" firestore:"provider"`
 	Nickname   string   `json:"nickname" firestore:"nickname"`
 	AccountNum string   `json:"account_num" firestore:"account_num"`
+	// PaymentCode is the provider's RF code, remembered from the last bill that
+	// had one. New bills of this provider start with it.
+	PaymentCode string `json:"payment_code" firestore:"payment_code"`
 }
 
 // Member is stored in the "members" collection — a named person within one account

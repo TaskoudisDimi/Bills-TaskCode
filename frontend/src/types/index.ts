@@ -24,6 +24,7 @@ export interface UserProvider {
   provider: Provider
   nickname: string
   account_num: string
+  payment_code?: string
 }
 
 export interface Member {

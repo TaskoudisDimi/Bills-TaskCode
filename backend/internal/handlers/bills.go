@@ -221,6 +221,22 @@ func (h *BillsHandler) CreateBill(c *gin.Context) {
 	upDoc.DataTo(&up)
 	up.ID = upDoc.Ref.ID
 
+	// Same provider, same RF: start from the remembered code, or remember a new one.
+	req.PaymentCode = strings.TrimSpace(req.PaymentCode)
+	if req.PaymentCode == "" {
+		if up.PaymentCode == "" {
+			// Providers saved before the RF was remembered: use the latest bill's.
+			if code := lastPaymentCode(ctx, h.fs, userID, up.ID); code != "" {
+				rememberPaymentCode(ctx, h.fs, up.ID, code)
+				up.PaymentCode = code
+			}
+		}
+		req.PaymentCode = up.PaymentCode
+	} else if req.PaymentCode != up.PaymentCode {
+		rememberPaymentCode(ctx, h.fs, up.ID, req.PaymentCode)
+		up.PaymentCode = req.PaymentCode
+	}
+
 	now := time.Now()
 	billStatus := "pending"
 	if now.After(req.DueDate) {
@@ -322,8 +338,12 @@ func (h *BillsHandler) UpdateBill(c *gin.Context) {
 		updates = append(updates, firestore.Update{Path: "notes", Value: *req.Notes})
 	}
 	if req.PaymentCode != nil {
-		bill.PaymentCode = *req.PaymentCode
-		updates = append(updates, firestore.Update{Path: "payment_code", Value: *req.PaymentCode})
+		code := strings.TrimSpace(*req.PaymentCode)
+		bill.PaymentCode = code
+		updates = append(updates, firestore.Update{Path: "payment_code", Value: code})
+		if code != "" && bill.UserProviderID != "" {
+			rememberPaymentCode(ctx, h.fs, bill.UserProviderID, code)
+		}
 	}
 	if req.MemberID != nil {
 		bill.MemberID = *req.MemberID
@@ -434,7 +454,8 @@ func (h *BillsHandler) CopyMonth(c *gin.Context) {
 			Status:         "pending",
 			PaidAt:         nil,
 			Notes:          "",
-			PaymentCode:    "",
+			PaymentCode:    b.PaymentCode,
+			PaymentURL:     b.PaymentURL,
 			AttachmentURL:  "",
 			Recurring:      b.Recurring,
 			AutoPay:        b.AutoPay,
@@ -601,6 +622,35 @@ func createNextRecurring(ctx context.Context, fs *firestore.Client, bill models.
 		UpdatedAt:      now,
 	}
 	_, _, _ = fs.Collection("bills").Add(ctx, next)
+}
+
+// rememberPaymentCode stores the RF code on the user's provider so the next
+// bills of that provider are created with it.
+func rememberPaymentCode(ctx context.Context, fs *firestore.Client, userProviderID, code string) {
+	_, _ = fs.Collection("userProviders").Doc(userProviderID).Update(ctx, []firestore.Update{
+		{Path: "payment_code", Value: code},
+	})
+}
+
+// lastPaymentCode returns the RF code of the most recent bill of a provider.
+func lastPaymentCode(ctx context.Context, fs *firestore.Client, userID, userProviderID string) string {
+	docs, err := fs.Collection("bills").
+		Where("user_id", "==", userID).
+		Where("user_provider_id", "==", userProviderID).
+		Documents(ctx).GetAll()
+	if err != nil {
+		return ""
+	}
+	var code string
+	var latest time.Time
+	for _, d := range docs {
+		var b models.Bill
+		d.DataTo(&b)
+		if c := strings.TrimSpace(b.PaymentCode); c != "" && b.DueDate.After(latest) {
+			code, latest = c, b.DueDate
+		}
+	}
+	return code
 }
 
 func hasBillOnDay(ctx context.Context, fs *firestore.Client, userID, userProviderID string, day time.Time) bool {
