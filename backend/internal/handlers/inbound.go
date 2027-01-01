@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -38,8 +39,10 @@ import (
 )
 
 const (
-	inboundDailyLimit = 40       // forwarded emails read per user per day
-	maxInboundBytes   = 15 << 20 // raw message size accepted
+	inboundDailyLimit = 120             // emails read with the AI per user per day (a bulk import counts each)
+	maxBulkEmails     = 60              // attached emails read from one bulk import
+	bulkPause         = 4 * time.Second // between AI reads in a bulk import, to stay under the free tier's rate
+	maxInboundBytes   = 15 << 20        // raw message size accepted
 	maxInboundPDF     = 8 << 20
 	maxInboundText    = 20000 // characters of body text sent to the AI
 )
@@ -259,7 +262,8 @@ func (h *InboundHandler) ReceiveEmail(c *gin.Context) {
 	// Reply at once; reading the email with the AI can take a while.
 	c.JSON(http.StatusAccepted, gin.H{"ok": true})
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		// Long enough for a bulk import of maxBulkEmails at bulkPause each.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
 		h.process(ctx, addrRef, addr.UserID, req.From, raw)
 	}()
@@ -321,45 +325,163 @@ func (h *InboundHandler) process(ctx context.Context, addrRef *firestore.Documen
 		return
 	}
 
-	if h.geminiKey == "" || !h.allowToday(ctx, userID) {
+	if h.geminiKey == "" {
 		return
 	}
-
-	content := fmt.Sprintf("From: %s\nSubject: %s\nDate: %s\n\n%s", from, email.Subject, email.Date, email.Text)
-	res, err := classifyInboundEmail(h.geminiKey, content, email.PDF)
+	if len(email.Attached) > 1 {
+		h.processBulk(ctx, userID, email.Attached)
+		return
+	}
+	if len(email.Attached) == 1 {
+		// One email forwarded as an attachment: read it as if forwarded inline.
+		if inner, err := parseEmail(email.Attached[0]); err == nil {
+			email, from = inner, inner.From
+		}
+	}
+	if h.allowToday(ctx, userID, 1) == 0 {
+		return
+	}
+	res, err := h.classify(email, from)
 	if err != nil {
 		log.Printf("inbound: AI read failed for %s: %v", userID, err)
 		return
 	}
 	switch res.Kind {
 	case "bill":
-		h.fileBill(ctx, userID, from, email.Subject, res)
+		h.fileBill(ctx, userID, from, email.Subject, res, nil)
 	case "payment":
-		h.filePayment(ctx, userID, from, email.Subject, res)
+		h.filePayment(ctx, userID, from, email.Subject, res, nil)
 	}
 }
 
-func (h *InboundHandler) allowToday(ctx context.Context, userID string) bool {
-	ref := h.fs.Collection("inboundUsage").Doc(userID + "_" + time.Now().UTC().Format("2006-01-02"))
-	allowed := true
-	_ = h.fs.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
-		doc, err := tx.Get(ref)
+func (h *InboundHandler) classify(email *parsedEmail, from string) (*InboundResult, error) {
+	content := fmt.Sprintf("From: %s\nSubject: %s\nDate: %s\n\n%s", from, email.Subject, email.Date, email.Text)
+	return classifyInboundEmail(h.geminiKey, content, email.PDF)
+}
+
+// bulkReport counts what a bulk import did, for one push at the end instead
+// of one per email.
+type bulkReport struct {
+	Bills, Payments, Review, Dupes, Other, Failed, Settled, Skipped int
+	overdueIDs                                                      map[string]bool // imported overdue, and not settled by a later email
+}
+
+func (r *bulkReport) overdue(id string) {
+	if r.overdueIDs == nil {
+		r.overdueIDs = map[string]bool{}
+	}
+	r.overdueIDs[id] = true
+}
+
+func (r *bulkReport) settle(o balanceOutcome) {
+	r.Settled += len(o.Settle)
+	for _, b := range o.Settle {
+		delete(r.overdueIDs, b.ID)
+	}
+}
+
+// processBulk reads each attached email on its own, oldest first, so every
+// bill's previous balance can settle the bills before it.
+func (h *InboundHandler) processBulk(ctx context.Context, userID string, attached [][]byte) {
+	type item struct {
+		email *parsedEmail
+		date  time.Time
+	}
+	var items []item
+	rep := &bulkReport{}
+	for _, raw := range attached {
+		e, err := parseEmail(raw)
 		if err != nil {
-			return tx.Set(ref, map[string]any{"user_id": userID, "count": 1})
+			rep.Failed++
+			continue
 		}
-		n, _ := doc.Data()["count"].(int64)
-		if n >= inboundDailyLimit {
-			allowed = false
+		d, _ := mail.ParseDate(e.Date)
+		items = append(items, item{e, d})
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].date.Before(items[j].date) })
+
+	allowed := h.allowToday(ctx, userID, len(items))
+	rep.Skipped = len(items) - allowed
+	for i, it := range items[:allowed] {
+		if ctx.Err() != nil {
+			rep.Skipped += allowed - i
+			break
+		}
+		if i > 0 {
+			time.Sleep(bulkPause)
+		}
+		res, err := h.classify(it.email, it.email.From)
+		if err != nil {
+			time.Sleep(20 * time.Second) // likely the rate limit: wait once and retry
+			res, err = h.classify(it.email, it.email.From)
+		}
+		if err != nil {
+			log.Printf("inbound: bulk AI read failed for %s: %v", userID, err)
+			rep.Failed++
+			continue
+		}
+		switch res.Kind {
+		case "bill":
+			h.fileBill(ctx, userID, it.email.From, it.email.Subject, res, rep)
+		case "payment":
+			h.filePayment(ctx, userID, it.email.From, it.email.Subject, res, rep)
+		default:
+			rep.Other++
+		}
+	}
+	title, body := bulkSummary(rep)
+	_ = h.push.SendToUser(ctx, userID, title, body, map[string]string{"type": "inbound_bulk"})
+}
+
+func bulkSummary(r *bulkReport) (string, string) {
+	title := fmt.Sprintf("Μαζική εισαγωγή: %d λογαριασμοί", r.Bills)
+	var parts []string
+	add := func(n int, s string) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf(s, n))
+		}
+	}
+	add(r.Payments, "%d πληρωμές καταχωρήθηκαν")
+	add(r.Settled, "%d σημειώθηκαν πληρωμένοι από το υπόλοιπο")
+	add(r.Dupes, "%d υπήρχαν ήδη")
+	add(r.Review, "%d θέλουν έγκριση")
+	add(r.Other, "%d δεν ήταν λογαριασμοί")
+	add(r.Failed, "%d δεν διαβάστηκαν")
+	add(r.Skipped, "%d έμειναν για αύριο (ημερήσιο όριο)")
+	body := strings.Join(parts, " · ")
+	if body == "" {
+		body = "Δεν βρέθηκε κανένας λογαριασμός στα συνημμένα."
+	}
+	if n := len(r.overdueIDs); n > 0 {
+		body += fmt.Sprintf(". ⚠ %d παλιοί φαίνονται απλήρωτοι: σημείωσε πληρωμένους όσους έχεις ήδη πληρώσει.", n)
+	}
+	return title, body
+}
+
+// allowToday reserves up to n AI reads from the user's daily allowance and
+// returns how many it got.
+func (h *InboundHandler) allowToday(ctx context.Context, userID string, n int) int {
+	ref := h.fs.Collection("inboundUsage").Doc(userID + "_" + time.Now().UTC().Format("2006-01-02"))
+	got := 0
+	_ = h.fs.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+		used := int64(0)
+		doc, err := tx.Get(ref)
+		if err == nil {
+			used, _ = doc.Data()["count"].(int64)
+		}
+		got = int(max(0, min(int64(n), inboundDailyLimit-used)))
+		if got == 0 {
 			return nil
 		}
-		return tx.Update(ref, []firestore.Update{{Path: "count", Value: n + 1}})
+		return tx.Set(ref, map[string]any{"user_id": userID, "count": used + int64(got)})
 	})
-	return allowed
+	return got
 }
 
 // ── Filing ──────────────────────────────────────────────────────────────────
 
-func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject string, r *InboundResult) {
+// fileBill files a bill email. With a bulk report it counts instead of pushing.
+func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject string, r *InboundResult, rep *bulkReport) {
 	up, ok := h.matchProvider(ctx, userID, from, r.ProviderName, r.PaymentCode)
 	due, dueErr := time.Parse("2006-01-02", r.DueDate)
 	if !ok || r.Amount == nil || *r.Amount <= 0 || dueErr != nil {
@@ -367,7 +489,7 @@ func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject str
 		if ok {
 			reason = "Λείπει το ποσό ή η ημερομηνία λήξης"
 		}
-		h.toReview(ctx, userID, "bill", reason, from, subject, r)
+		h.toReview(ctx, userID, "bill", reason, from, subject, r, rep)
 		return
 	}
 
@@ -378,7 +500,14 @@ func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject str
 		if sameDay || near {
 			// Already in the app (typed in, scanned, or forwarded twice), but its
 			// previous balance still says whether the bill before it was paid.
-			if notes := h.applyBalance(ctx, reconcileBalance(existing, b, r.PreviousBalance)); len(notes) > 0 {
+			o := reconcileBalance(existing, b, r.PreviousBalance)
+			notes := h.applyBalance(ctx, o)
+			if rep != nil {
+				rep.Dupes++
+				rep.settle(o)
+				return
+			}
+			if len(notes) > 0 {
 				_ = h.push.SendToUser(ctx, userID, billName(b)+": έλεγχος πληρωμής", strings.Join(notes, " "),
 					map[string]string{"type": "inbound_balance", "bill_id": b.ID})
 			}
@@ -427,7 +556,7 @@ func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject str
 	}
 	ref, _, err := h.fs.Collection("bills").Add(ctx, bill)
 	if err != nil {
-		h.toReview(ctx, userID, "bill", "Δεν ήταν δυνατή η αποθήκευση", from, subject, r)
+		h.toReview(ctx, userID, "bill", "Δεν ήταν δυνατή η αποθήκευση", from, subject, r, rep)
 		return
 	}
 	bill.ID = ref.ID
@@ -435,11 +564,24 @@ func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject str
 		rememberPaymentCode(ctx, h.fs, up.ID, r.PaymentCode)
 	}
 
+	o := reconcileBalance(existing, bill, r.PreviousBalance)
+	notes := h.applyBalance(ctx, o)
+	if rep != nil {
+		rep.Bills++
+		rep.settle(o)
+		if status == "overdue" {
+			rep.overdue(bill.ID)
+		}
+		if due.After(now) {
+			go h.push.CheckPriceIncrease(bill) // only the current bill, not the history
+		}
+		return
+	}
 	body := fmt.Sprintf("%s: €%.2f, λήξη %s.", billName(bill), bill.Amount, due.Format("02/01"))
 	if bill.AutoPay {
 		body += " Θα πληρωθεί με πάγια εντολή."
 	}
-	if notes := h.applyBalance(ctx, reconcileBalance(existing, bill, r.PreviousBalance)); len(notes) > 0 {
+	if len(notes) > 0 {
 		body += " " + strings.Join(notes, " ")
 	}
 	_ = h.push.SendToUser(ctx, userID, "Νέος λογαριασμός από email", body, map[string]string{"type": "inbound_bill", "bill_id": bill.ID})
@@ -543,19 +685,22 @@ func (h *InboundHandler) applyBalance(ctx context.Context, o balanceOutcome) []s
 	return notes
 }
 
-func (h *InboundHandler) filePayment(ctx context.Context, userID, from, subject string, r *InboundResult) {
+func (h *InboundHandler) filePayment(ctx context.Context, userID, from, subject string, r *InboundResult, rep *bulkReport) {
 	up, ok := h.matchProvider(ctx, userID, from, r.ProviderName, r.PaymentCode)
 	if !ok || r.Amount == nil || *r.Amount <= 0 {
-		h.toReview(ctx, userID, "payment", "Δεν βρέθηκε σε ποιον λογαριασμό αντιστοιχεί", from, subject, r)
+		h.toReview(ctx, userID, "payment", "Δεν βρέθηκε σε ποιον λογαριασμό αντιστοιχεί", from, subject, r, rep)
 		return
 	}
 	bills := h.providerBills(ctx, userID, up.ID)
 	match, already := pickPaidBill(bills, *r.Amount, r.PaymentCode, time.Now())
 	if already {
+		if rep != nil {
+			rep.Dupes++
+		}
 		return // the provider's email and the bank's receipt both came, or the standing order got there first
 	}
 	if match == nil {
-		h.toReview(ctx, userID, "payment", "Δεν βρέθηκε απλήρωτος λογαριασμός με αυτό το ποσό", from, subject, r)
+		h.toReview(ctx, userID, "payment", "Δεν βρέθηκε απλήρωτος λογαριασμός με αυτό το ποσό", from, subject, r, rep)
 		return
 	}
 	now := time.Now()
@@ -566,6 +711,11 @@ func (h *InboundHandler) filePayment(ctx context.Context, userID, from, subject 
 		{Path: "updated_at", Value: now},
 	}); err != nil {
 		return
+	}
+	if rep != nil {
+		rep.Payments++
+		delete(rep.overdueIDs, match.ID)
+		return // history: no next recurring bill, the import brings the real ones
 	}
 	createNextRecurring(ctx, h.fs, *match, now)
 	_ = h.push.SendToUser(ctx, userID, "Η πληρωμή επιβεβαιώθηκε ✓",
@@ -610,13 +760,17 @@ func pickPaidBill(bills []models.Bill, amount float64, code string, now time.Tim
 	return match, already
 }
 
-func (h *InboundHandler) toReview(ctx context.Context, userID, kind, reason, from, subject string, r *InboundResult) {
+func (h *InboundHandler) toReview(ctx context.Context, userID, kind, reason, from, subject string, r *InboundResult, rep *bulkReport) {
 	it := InboxItem{
 		UserID: userID, Kind: kind, Reason: reason, From: from, Subject: truncate(subject, 200),
 		ProviderName: r.ProviderName, Amount: r.Amount, DueDate: r.DueDate, IssuedDate: r.IssuedDate,
 		PaymentCode: r.PaymentCode, Status: "pending", ReceivedAt: time.Now(),
 	}
 	if _, _, err := h.fs.Collection("inboxItems").Add(ctx, it); err != nil {
+		return
+	}
+	if rep != nil {
+		rep.Review++
 		return
 	}
 	title := "Λογαριασμός από email θέλει έγκριση"
@@ -795,6 +949,9 @@ type parsedEmail struct {
 	From, Subject, Date string
 	Text                string
 	PDF                 []byte // first PDF attachment, if any
+	// Attached holds emails attached whole (Gmail's "Forward as attachment",
+	// one per selected email): a bulk import, each read on its own.
+	Attached [][]byte
 }
 
 var wordDecoder = &mime.WordDecoder{CharsetReader: charsetReader}
@@ -890,10 +1047,10 @@ func walkPart(h partHeader, body io.Reader, e *parsedEmail, plain, html *strings
 		} else {
 			html.Write(data)
 		}
-	case mt == "message/rfc822":
-		// A forwarded-as-attachment email: read it too.
-		if inner, err := mail.ReadMessage(bytes.NewReader(data)); err == nil {
-			walkPart(textproto(inner.Header), inner.Body, e, plain, html, depth+1)
+	case mt == "message/rfc822" || (mt == "application/octet-stream" && strings.HasSuffix(strings.ToLower(filename), ".eml")):
+		// An email forwarded as an attachment: kept whole, read on its own.
+		if len(e.Attached) < maxBulkEmails {
+			e.Attached = append(e.Attached, data)
 		}
 	}
 }

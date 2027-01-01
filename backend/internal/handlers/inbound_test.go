@@ -118,3 +118,50 @@ func hex2(b byte) string {
 	const h = "0123456789abcdef"
 	return string([]byte{h[b>>4], h[b&15]})
 }
+
+func TestParseEmailBulkAttachments(t *testing.T) {
+	inner := func(from, subject, date string) string {
+		return "From: " + from + "\r\nSubject: " + subject + "\r\nDate: " + date +
+			"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nΠοσό πληρωμής 50,00€\r\n"
+	}
+	raw := "From: me@gmail.com\r\nTo: bills+abc@task-code.com\r\nSubject: Fwd: bills\r\n" +
+		"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n" +
+		"--B\r\nContent-Type: text/plain\r\n\r\n\r\n" +
+		"--B\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename=\"a.eml\"\r\n\r\n" +
+		inner("noreply@eyath.gr", "Λογαριασμός Σεπτ", "Mon, 7 Sep 2026 10:00:00 +0300") + "\r\n" +
+		"--B\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"b.eml\"\r\n\r\n" +
+		inner("noreply@dei.gr", "Λογαριασμός Νοε", "Thu, 5 Nov 2026 10:00:00 +0200") + "\r\n" +
+		"--B--\r\n"
+	e, err := parseEmail([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Attached) != 2 {
+		t.Fatalf("attached = %d, want 2", len(e.Attached))
+	}
+	if strings.Contains(e.Text, "Ποσό") {
+		t.Fatalf("attached emails leaked into the outer text: %q", e.Text)
+	}
+	second, err := parseEmail(e.Attached[1])
+	if err != nil || second.From != "noreply@dei.gr" || !strings.Contains(second.Text, "50,00") {
+		t.Fatalf("second = %+v, %v", second, err)
+	}
+}
+
+func TestBulkSummary(t *testing.T) {
+	r := &bulkReport{Bills: 5, Settled: 3, Dupes: 1, Other: 2}
+	r.overdue("x")
+	title, body := bulkSummary(r)
+	if title != "Μαζική εισαγωγή: 5 λογαριασμοί" {
+		t.Fatalf("title = %q", title)
+	}
+	for _, want := range []string{"3 σημειώθηκαν πληρωμένοι", "1 υπήρχαν ήδη", "2 δεν ήταν λογαριασμοί", "1 παλιοί φαίνονται απλήρωτοι"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body %q lacks %q", body, want)
+		}
+	}
+	r.settle(balanceOutcome{Settle: []models.Bill{{ID: "x"}}})
+	if _, body := bulkSummary(r); strings.Contains(body, "απλήρωτοι") {
+		t.Fatalf("a settled bill still counted overdue: %q", body)
+	}
+}

@@ -294,6 +294,22 @@ async function resolve(it: InboxItem, status: 'done' | 'dismissed') {
         </ol>
       </div>
 
+      <!-- Bulk import of old bills -->
+      <details class="mt-4 group">
+        <summary class="text-sm font-medium text-accent-300 hover:text-accent-200 cursor-pointer list-none flex items-center gap-1">
+          Φέρε τους παλιούς λογαριασμούς μαζί
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5 transition-transform group-open:rotate-180"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+        </summary>
+        <ol class="mt-3 space-y-2 text-sm text-gray-300 list-decimal pl-5 marker:text-gray-500">
+          <li>Στο Gmail από υπολογιστή, γράψε στην αναζήτηση
+            <button @click="copy('bulk', gmailQuery)" class="font-mono text-xs px-1.5 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.1] text-gray-100 break-all">{{ gmailQuery }}</button>
+            <span v-if="copied === 'bulk'" class="text-xs text-emerald-300"> ✓</span></li>
+          <li>Τσέκαρε τα email που θέλεις (το κουτάκι πάνω αριστερά τα επιλέγει όλα), έως περίπου 30 τη φορά.</li>
+          <li>Πάτα <b class="text-gray-100">⋮ → Προώθηση ως συνημμένο</b> και στείλ' τα στη διεύθυνσή σου.</li>
+        </ol>
+        <p class="mt-2 text-[11px] text-gray-500">Διαβάζονται ένα ένα, από το παλιότερο, και στο τέλος έρχεται μία ειδοποίηση με τη σύνοψη. Όσα υπάρχουν ήδη δεν διπλασιάζονται. Όποιοι παλιοί γράφουν μηδενικό προηγούμενο υπόλοιπο στον επόμενο σημειώνονται πληρωμένοι. Θέλει περίπου 5 δευτερόλεπτα ανά email.</p>
+      </details>
+
       <!-- Review -->
       <div v-if="items.length" class="mt-5">
         <p class="text-[11px] font-bold uppercase tracking-widest text-gray-500 mb-2">Περιμένουν έγκριση · {{ items.length }}</p>
