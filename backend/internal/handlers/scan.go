@@ -335,10 +335,14 @@ const inboundFields = `{"kind":"bill | payment | other","provider_name":"company
 
 const inboundSystem = "You read emails a user forwarded to a bill tracker, mostly from Greek utilities, telecoms and public services. " +
 	"kind is \"bill\" when the email (or its attached PDF) is a bill or payment notice the user has to pay; " +
-	"\"payment\" when it confirms a payment was received (e.g. «η πληρωμή σας ελήφθη», «ευχαριστούμε για την εξόφληση»); " +
-	"\"other\" for anything else, including ads, offers and newsletters. " +
+	"\"payment\" when it confirms a bill was paid: from the provider (e.g. «η πληρωμή σας ελήφθη», «ευχαριστούμε για την εξόφληση») " +
+	"or a bank / e-banking receipt for paying a bill (e.g. «πληρωμή λογαριασμού», «η συναλλαγή ολοκληρώθηκε»); " +
+	"for a bank receipt, provider_name is the company that was paid (the payee), never the bank, and payment_code is the RF code paid. " +
+	"\"other\" for anything else, including ads, offers, newsletters, card purchases, transfers and account statements. " +
 	"For a bill, amount is the total due now in EUR; for a payment, amount is the amount paid. " +
-	"previous_balance is the unpaid balance from the previous bill shown on a bill (Προηγούμενο υπόλοιπο), or null if not shown. " +
+	"previous_balance, on a bill only: what is still unpaid from earlier bills after any payments " +
+	"(Προηγούμενο υπόλοιπο, Ανεξόφλητο υπόλοιπο, Οφειλές προηγούμενων λογαριασμών). " +
+	"Use 0 when the bill shows it as zero or says nothing is owed from before; use null only when the bill does not mention it. " +
 	"payment_code: copy the RF code exactly, without spaces. Use null for anything you cannot find. Return ONLY valid JSON."
 
 // classifyInboundEmail reads a forwarded email and, if present, its PDF.

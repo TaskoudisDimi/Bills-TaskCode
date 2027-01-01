@@ -376,7 +376,13 @@ func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject str
 		sameDay := sameDate(b.DueDate, due)
 		near := math.Abs(b.DueDate.Sub(due).Hours()) <= 5*24 && math.Abs(b.Amount-*r.Amount) < 0.01
 		if sameDay || near {
-			return // already in the app (typed in, scanned, or forwarded twice)
+			// Already in the app (typed in, scanned, or forwarded twice), but its
+			// previous balance still says whether the bill before it was paid.
+			if notes := h.applyBalance(ctx, reconcileBalance(existing, b, r.PreviousBalance)); len(notes) > 0 {
+				_ = h.push.SendToUser(ctx, userID, billName(b)+": έλεγχος πληρωμής", strings.Join(notes, " "),
+					map[string]string{"type": "inbound_balance", "bill_id": b.ID})
+			}
+			return
 		}
 	}
 
@@ -433,11 +439,108 @@ func (h *InboundHandler) fileBill(ctx context.Context, userID, from, subject str
 	if bill.AutoPay {
 		body += " Θα πληρωθεί με πάγια εντολή."
 	}
-	if r.PreviousBalance != nil && *r.PreviousBalance > 0.01 {
-		body += fmt.Sprintf(" ⚠ Γράφει προηγούμενο υπόλοιπο €%.2f: ίσως δεν πληρώθηκε ο προηγούμενος.", *r.PreviousBalance)
+	if notes := h.applyBalance(ctx, reconcileBalance(existing, bill, r.PreviousBalance)); len(notes) > 0 {
+		body += " " + strings.Join(notes, " ")
 	}
 	_ = h.push.SendToUser(ctx, userID, "Νέος λογαριασμός από email", body, map[string]string{"type": "inbound_bill", "bill_id": bill.ID})
 	go h.push.CheckPriceIncrease(bill)
+}
+
+// balanceOutcome is what a new bill's previous balance says about the bills
+// of the same provider before it.
+type balanceOutcome struct {
+	Settle  []models.Bill // unpaid in the app, but the provider shows nothing owed: paid
+	Unpaid  *models.Bill  // unpaid in the app, and the balance matches it: still owed
+	NotSeen *models.Bill  // paid in the app well before the bill was issued, yet still owed
+	Balance float64
+	Unknown bool // balance owed that matches no single earlier bill
+}
+
+// reconcileBalance compares a bill's previous balance (Προηγούμενο υπόλοιπο)
+// with the earlier bills of the same provider. A nil balance (not printed on
+// the bill) says nothing. It only reads; applyBalance does the writes.
+func reconcileBalance(existing []models.Bill, cur models.Bill, balance *float64) balanceOutcome {
+	out := balanceOutcome{}
+	if balance == nil {
+		return out
+	}
+	out.Balance = *balance
+	// The balance is taken when the bill is issued; without an issue date,
+	// assume about two weeks before it is due.
+	cutoff := cur.DueDate.AddDate(0, 0, -14)
+	if cur.IssuedDate != nil {
+		cutoff = *cur.IssuedDate
+	}
+	var priors []models.Bill
+	for _, b := range existing {
+		if b.ID == cur.ID || !b.DueDate.Before(cur.DueDate.AddDate(0, 0, -14)) {
+			continue // the bill itself, or one from the same period
+		}
+		if b.IssuedDate != nil && !b.IssuedDate.Before(cutoff) {
+			continue
+		}
+		priors = append(priors, b)
+	}
+	if len(priors) == 0 {
+		out.Unknown = *balance > 0.01
+		return out
+	}
+	if *balance <= 0.01 {
+		for _, b := range priors {
+			if b.Status != "paid" {
+				out.Settle = append(out.Settle, b)
+			}
+		}
+		return out
+	}
+	last := priors[0]
+	for _, b := range priors[1:] {
+		if b.DueDate.After(last.DueDate) {
+			last = b
+		}
+	}
+	tol := math.Max(1, last.Amount*0.02)
+	switch {
+	case last.Status != "paid" && math.Abs((last.Amount-last.PaidAmount)-*balance) <= tol:
+		out.Unpaid = &last
+	case last.Status == "paid" && last.PaidAt != nil && last.PaidAt.Before(cutoff.AddDate(0, 0, -3)) &&
+		math.Abs(last.Amount-*balance) <= tol:
+		out.NotSeen = &last
+	default:
+		out.Unknown = true
+	}
+	return out
+}
+
+// applyBalance marks the settled bills paid and returns the lines to add to
+// the push. Settled bills do not roll over to a next recurring bill: the bill
+// that settled them is that next bill.
+func (h *InboundHandler) applyBalance(ctx context.Context, o balanceOutcome) []string {
+	var notes []string
+	now := time.Now()
+	for _, b := range o.Settle {
+		if _, err := h.fs.Collection("bills").Doc(b.ID).Update(ctx, []firestore.Update{
+			{Path: "status", Value: "paid"},
+			{Path: "paid_at", Value: now},
+			{Path: "paid_amount", Value: b.Amount},
+			{Path: "updated_at", Value: now},
+		}); err != nil {
+			continue
+		}
+		notes = append(notes, fmt.Sprintf("✓ Ο λογαριασμός λήξης %s (€%.2f) σημειώθηκε πληρωμένος: ο πάροχος δεν βλέπει οφειλή.",
+			b.DueDate.Format("02/01"), b.Amount))
+	}
+	switch {
+	case o.Unpaid != nil:
+		notes = append(notes, fmt.Sprintf("⚠ Ο λογαριασμός λήξης %s (€%.2f) είναι ακόμα απλήρωτος στον πάροχο.",
+			o.Unpaid.DueDate.Format("02/01"), o.Unpaid.Amount-o.Unpaid.PaidAmount))
+	case o.NotSeen != nil:
+		notes = append(notes, fmt.Sprintf("⚠ Τον λογαριασμό λήξης %s τον έχεις πληρωμένο, αλλά ο πάροχος γράφει υπόλοιπο €%.2f. Έλεγξε ότι η πληρωμή έφτασε.",
+			o.NotSeen.DueDate.Format("02/01"), o.Balance))
+	case o.Unknown:
+		notes = append(notes, fmt.Sprintf("⚠ Γράφει προηγούμενο υπόλοιπο €%.2f: κάτι παλιότερο έμεινε απλήρωτο.", o.Balance))
+	}
+	return notes
 }
 
 func (h *InboundHandler) filePayment(ctx context.Context, userID, from, subject string, r *InboundResult) {
@@ -446,18 +549,10 @@ func (h *InboundHandler) filePayment(ctx context.Context, userID, from, subject 
 		h.toReview(ctx, userID, "payment", "Δεν βρέθηκε σε ποιον λογαριασμό αντιστοιχεί", from, subject, r)
 		return
 	}
-	// Only an unpaid bill of that provider with the same amount owed.
-	var match *models.Bill
-	for _, b := range h.providerBills(ctx, userID, up.ID) {
-		if b.Status == "paid" {
-			continue
-		}
-		if math.Abs((b.Amount-b.PaidAmount)-*r.Amount) < 0.01 || math.Abs(b.Amount-*r.Amount) < 0.01 {
-			if match == nil || b.DueDate.Before(match.DueDate) {
-				bb := b
-				match = &bb
-			}
-		}
+	bills := h.providerBills(ctx, userID, up.ID)
+	match, already := pickPaidBill(bills, *r.Amount, r.PaymentCode, time.Now())
+	if already {
+		return // the provider's email and the bank's receipt both came, or the standing order got there first
 	}
 	if match == nil {
 		h.toReview(ctx, userID, "payment", "Δεν βρέθηκε απλήρωτος λογαριασμός με αυτό το ποσό", from, subject, r)
@@ -474,8 +569,45 @@ func (h *InboundHandler) filePayment(ctx context.Context, userID, from, subject 
 	}
 	createNextRecurring(ctx, h.fs, *match, now)
 	_ = h.push.SendToUser(ctx, userID, "Η πληρωμή επιβεβαιώθηκε ✓",
-		fmt.Sprintf("%s: €%.2f σημειώθηκε πληρωμένος από το email του παρόχου.", billName(*match), *r.Amount),
+		fmt.Sprintf("%s: €%.2f σημειώθηκε πληρωμένος από το email της πληρωμής.", billName(*match), *r.Amount),
 		map[string]string{"type": "inbound_payment", "bill_id": match.ID})
+}
+
+// pickPaidBill finds the bill a payment receipt is for: an unpaid bill of
+// the provider whose amount (or amount still owed) equals the payment,
+// preferring the one with the same RF code, then the oldest. already is true
+// when no unpaid bill matches but one with that amount was marked paid in the
+// last 45 days, so the receipt is a repeat and needs nothing.
+func pickPaidBill(bills []models.Bill, amount float64, code string, now time.Time) (match *models.Bill, already bool) {
+	rf := normCode(code)
+	better := func(b models.Bill) bool {
+		if match == nil {
+			return true
+		}
+		bRF, mRF := rf != "" && normCode(b.PaymentCode) == rf, rf != "" && normCode(match.PaymentCode) == rf
+		if bRF != mRF {
+			return bRF
+		}
+		return b.DueDate.Before(match.DueDate)
+	}
+	for _, b := range bills {
+		if b.Status == "paid" {
+			if math.Abs(b.Amount-amount) < 0.01 && b.PaidAt != nil && now.Sub(*b.PaidAt) <= 45*24*time.Hour {
+				already = true
+			}
+			continue
+		}
+		if math.Abs((b.Amount-b.PaidAmount)-amount) < 0.01 || math.Abs(b.Amount-amount) < 0.01 {
+			if better(b) {
+				bb := b
+				match = &bb
+			}
+		}
+	}
+	if match != nil {
+		already = false
+	}
+	return match, already
 }
 
 func (h *InboundHandler) toReview(ctx context.Context, userID, kind, reason, from, subject string, r *InboundResult) {
