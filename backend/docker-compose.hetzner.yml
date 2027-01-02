@@ -10,6 +10,7 @@ services:
     env_file: .env
     volumes:
       - ./serviceAccountKey.json:/app/serviceAccountKey.json:ro
+      - ./enablebanking.pem:/app/enablebanking.pem:ro
     networks:
       - preview
     logging:

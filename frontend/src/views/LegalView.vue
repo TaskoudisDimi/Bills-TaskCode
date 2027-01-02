@@ -11,7 +11,7 @@ const en = computed(() => lang.value === 'en')
 const isTerms = computed(() => route.name === 'terms')
 const updated = '2 Ιανουαρίου 2027'
 const updatedEn = '2 January 2027'
-const contact = 'privacy@task-code.com'
+const contact = 'contact@task-code.com'
 </script>
 
 <template>
