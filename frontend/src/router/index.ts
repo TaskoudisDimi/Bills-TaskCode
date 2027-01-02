@@ -16,6 +16,9 @@ const router = createRouter({
       component: () => import('@/views/RegisterView.vue'),
       meta: { public: true },
     },
+    // Open to everyone, signed in or not (banks link here).
+    { path: '/privacy', name: 'privacy', component: () => import('@/views/LegalView.vue'), meta: { legal: true } },
+    { path: '/terms', name: 'terms', component: () => import('@/views/LegalView.vue'), meta: { legal: true } },
     {
       path: '/',
       component: () => import('@/views/AppLayout.vue'),
@@ -39,6 +42,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  if (to.meta.legal) return
   const authStore = useAuthStore()
 
   // Wait for Firebase to restore auth state on first load
