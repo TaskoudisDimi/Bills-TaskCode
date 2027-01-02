@@ -99,6 +99,8 @@ async function connect(bank: Bank) {
 // Back from the bank: ?code=…&state=… on success, ?error=… otherwise.
 async function finishCallback() {
   const { code, state, error, error_description } = route.query as Record<string, string | undefined>
+  // The code works once: drop it from the address so a reload can't resend it.
+  window.history.replaceState(window.history.state, '', '/bank')
   if (error) {
     toast(error === 'access_denied'
       ? (en.value ? 'You cancelled the authorization.' : 'Ακύρωσες την εξουσιοδότηση.')

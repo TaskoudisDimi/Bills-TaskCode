@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ const (
 	bankConsentDays   = 180 // asked for; the bank may allow less
 	bankFirstSyncDays = 90
 	bankStateTTL      = 30 * time.Minute
+	bankSyncTimeout   = 3 * time.Minute
 )
 
 type BankHandler struct {
@@ -175,14 +177,20 @@ func (h *BankHandler) Callback(c *gin.Context) {
 		CreatedAt: now, UpdatedAt: now,
 	}
 	for _, a := range s.Accounts {
-		conn.Accounts = append(conn.Accounts, models.BankAccount{UID: a.UID, Name: a.Name, IBAN: maskIBAN(a.AccountID.IBAN)})
+		conn.Accounts = append(conn.Accounts, models.BankAccount{UID: a.UID, Name: accountName(a), IBAN: maskIBAN(a.AccountID.IBAN)})
 	}
 	if _, err := h.connRef(userID).Set(ctx, conn); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not save the connection"})
 		return
 	}
 
-	res, _ := h.sync(ctx, &conn, psuOf(c))
+	// Finish even if the user closes or reloads the page meanwhile.
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bankSyncTimeout)
+	defer cancel()
+	res, err := h.sync(sctx, &conn, psuOf(c))
+	if err != nil {
+		log.Printf("bank: first sync for %s: %v", userID, err)
+	}
 	c.JSON(http.StatusOK, gin.H{"connection": conn, "sync": res})
 }
 
@@ -219,7 +227,9 @@ func (h *BankHandler) Sync(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "no bank connected"})
 		return
 	}
-	res, err := h.sync(ctx, &conn, psuOf(c))
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bankSyncTimeout)
+	defer cancel()
+	res, err := h.sync(sctx, &conn, psuOf(c))
 	if errors.Is(err, errBankAccessEnded) {
 		c.JSON(http.StatusConflict, gin.H{"error": "bank access ended, connect again"})
 		return
@@ -297,21 +307,44 @@ func (h *BankHandler) sync(ctx context.Context, conn *models.BankConnection, psu
 	}
 	res.Transactions = len(txs)
 
-	bills := h.unpaidBills(ctx, conn.UserID)
-	now := time.Now()
+	// Only booked debits that say something: a card account often sends bare
+	// amounts, and the same purchases show up with a description on the
+	// current account anyway.
+	var todo []accountTx
+	var refs []*firestore.DocumentRef
 	for _, at := range txs {
 		t := at.tx
 		if t.Status != "" && t.Status != "BOOK" {
 			continue // pending: wait until it is booked
 		}
-		amount, debit := txAmount(t)
-		if !debit || amount <= 0 {
+		if amount, debit := txAmount(t); !debit || amount <= 0 || strings.TrimSpace(txText(t)) == "" {
 			continue
 		}
-		seenRef := h.fs.Collection("bankTransactions").Doc(txKey(conn.UserID, at.account, t))
-		if _, err := seenRef.Get(ctx); err == nil {
+		todo = append(todo, at)
+		refs = append(refs, h.fs.Collection("bankTransactions").Doc(txKey(conn.UserID, at.account, at.tx)))
+	}
+	seen := map[string]bool{}
+	for start := 0; start < len(refs); start += 300 {
+		snaps, err := h.fs.GetAll(ctx, refs[start:min(start+300, len(refs))])
+		if err != nil {
+			return res, err
+		}
+		for _, sn := range snaps {
+			if sn.Exists() {
+				seen[sn.Ref.ID] = true
+			}
+		}
+	}
+
+	bills := h.unpaidBills(ctx, conn.UserID)
+	now := time.Now()
+	for i, at := range todo {
+		t := at.tx
+		seenRef := refs[i]
+		if seen[seenRef.ID] {
 			continue
 		}
+		amount, _ := txAmount(t)
 		res.New++
 		record := map[string]any{"user_id": conn.UserID, "amount": amount, "date": txDate(t), "created_at": now}
 
@@ -340,7 +373,9 @@ func (h *BankHandler) sync(ctx context.Context, conn *models.BankConnection, psu
 				record["expense_id"] = eref.ID
 			}
 		}
-		_, _ = seenRef.Set(ctx, record)
+		if _, err := seenRef.Set(ctx, record); err != nil {
+			return res, err // try the rest next time
+		}
 	}
 	_, _ = ref.Update(ctx, []firestore.Update{
 		{Path: "last_synced_at", Value: now},
@@ -550,11 +585,14 @@ func purchase(t enablebanking.Transaction) (name, category string, ok bool) {
 			return "", "", false
 		}
 	}
+	if rfCode.MatchString(strings.ToUpper(text)) {
+		return "", "", false // a bill paid with an RF code, just not one in the app
+	}
 	if t.Creditor != nil {
-		name = strings.TrimSpace(t.Creditor.Name)
+		name = merchantName(t.Creditor.Name)
 	}
 	if name == "" && len(t.RemittanceInfo) > 0 {
-		name = strings.TrimSpace(t.RemittanceInfo[0])
+		name = merchantName(t.RemittanceInfo[0])
 	}
 	if name == "" {
 		return "", "", false
@@ -563,6 +601,42 @@ func purchase(t enablebanking.Transaction) (name, category string, ok bool) {
 		name = string([]rune(name)[:60])
 	}
 	return name, categoryFor(t.MerchantCategoryCode, text), true
+}
+
+var (
+	rfCode       = regexp.MustCompile(`RF\d{2}[0-9A-Z]{4,}`)
+	trailCountry = regexp.MustCompile(`\s+[A-Z]{2}$`)
+	afterStar    = regexp.MustCompile(`\s*\*.*$`)
+	spaces       = regexp.MustCompile(`\s+`)
+)
+
+// merchantName tidies a card statement line: "SPOTIFY * 12345 SE" → "SPOTIFY",
+// "CAFE CENTRAL ATHINA GR" → "CAFE CENTRAL ATHINA".
+func merchantName(s string) string {
+	s = spaces.ReplaceAllString(strings.TrimSpace(s), " ")
+	if n := afterStar.ReplaceAllString(s, ""); len(n) >= 2 {
+		s = n
+	}
+	if n := trailCountry.ReplaceAllString(s, ""); len(n) >= 2 {
+		s = n
+	}
+	return strings.TrimSpace(s)
+}
+
+// accountName is the bank's name for an account, or its kind.
+func accountName(a enablebanking.Account) string {
+	if n := strings.TrimSpace(a.Name); n != "" {
+		return n
+	}
+	switch a.CashAccountType {
+	case "CARD":
+		return "Κάρτα"
+	case "SVGS":
+		return "Ταμιευτήριο"
+	case "CACC", "TRAN":
+		return "Τρεχούμενος"
+	}
+	return ""
 }
 
 // categoryFor maps a card merchant category code (ISO 18245), or words in

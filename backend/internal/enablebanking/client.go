@@ -212,11 +212,13 @@ func (c *Client) StartAuth(ctx context.Context, aspspName, country, redirectURL,
 
 // Account is one account the user shared.
 type Account struct {
-	UID       string `json:"uid"`
-	Name      string `json:"name"`
-	Currency  string `json:"currency"`
-	Product   string `json:"product"`
-	AccountID struct {
+	UID      string `json:"uid"`
+	Name     string `json:"name"`
+	Currency string `json:"currency"`
+	Product  string `json:"product"`
+	// CashAccountType is the ISO 20022 kind: CACC current, CARD card, SVGS savings.
+	CashAccountType string `json:"cash_account_type"`
+	AccountID       struct {
 		IBAN string `json:"iban"`
 	} `json:"account_id"`
 }

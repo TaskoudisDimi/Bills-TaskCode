@@ -100,3 +100,36 @@ func TestMaskIBAN(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// Eurobank sends no creditor: the merchant is only in the description.
+func TestPurchaseFromDescription(t *testing.T) {
+	cases := map[string]string{
+		"SPOTIFY * 12345 SE":     "SPOTIFY",
+		"CAFE CENTRAL ATHINA GR": "CAFE CENTRAL ATHINA",
+		"KIOSK 101":              "KIOSK 101",
+	}
+	for in, want := range cases {
+		if name, _, ok := purchase(tx("10", "DBIT", "", in)); !ok || name != want {
+			t.Errorf("%q: got %q %v, want %q", in, name, ok, want)
+		}
+	}
+	for _, in := range []string{"ΠΛΗΡΩΜΗ ΔΕΗ-RF18000000000000123", "IRIS PAPADOPOULOS GIORGOS"} {
+		if _, _, ok := purchase(tx("10", "DBIT", "", in)); ok {
+			t.Errorf("%q is not a purchase", in)
+		}
+	}
+	// An RF payment still settles a bill with that code.
+	b := models.Bill{ID: "t", Amount: 120, PaymentCode: "RF18000000000000123"}
+	if i := matchBill([]models.Bill{b}, 120, "ΠΛΗΡΩΜΗ ΔΕΗ-RF18000000000000123"); i != 0 {
+		t.Fatalf("RF payment should match, got %d", i)
+	}
+}
+
+func TestAccountName(t *testing.T) {
+	card := enablebanking.Account{CashAccountType: "CARD"}
+	cur := enablebanking.Account{CashAccountType: "CACC"}
+	named := enablebanking.Account{Name: "Μισθοδοσία", CashAccountType: "CACC"}
+	if accountName(card) != "Κάρτα" || accountName(cur) != "Τρεχούμενος" || accountName(named) != "Μισθοδοσία" {
+		t.Fatal("wrong account names")
+	}
+}
