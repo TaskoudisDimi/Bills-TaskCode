@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/dimitris-taskou/cost-calculator/internal/config"
+	"github.com/dimitris-taskou/cost-calculator/internal/enablebanking"
 	fb "github.com/dimitris-taskou/cost-calculator/internal/firebase"
 	"github.com/dimitris-taskou/cost-calculator/internal/router"
 	"github.com/dimitris-taskou/cost-calculator/internal/seed"
@@ -25,7 +26,12 @@ func main() {
 	}
 	seed.MigrateExpenseMonths(ctx, client.Firestore)
 
-	r := router.New(client.Firestore, client.Auth, client.App, cfg.AnthropicAPIKey, cfg.SchedulerSecret, cfg.NordigenSecretID, cfg.NordigenSecretKey, cfg.NordigenRedirectURL, cfg.ResendAPIKey, cfg.ResendFromEmail, cfg.AdminUIDs)
+	bank, err := enablebanking.FromEnv()
+	if err != nil {
+		log.Printf("bank integration disabled: %v", err)
+	}
+
+	r := router.New(client.Firestore, client.Auth, client.App, cfg.AnthropicAPIKey, cfg.SchedulerSecret, bank, cfg.BankRedirectURL, cfg.ResendAPIKey, cfg.ResendFromEmail, cfg.AdminUIDs)
 
 	log.Printf("server starting on :%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {

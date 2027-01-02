@@ -8,14 +8,14 @@ import (
 	firebasesdk "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/auth"
 	"github.com/dimitris-taskou/cost-calculator/internal/email"
+	"github.com/dimitris-taskou/cost-calculator/internal/enablebanking"
 	"github.com/dimitris-taskou/cost-calculator/internal/handlers"
 	"github.com/dimitris-taskou/cost-calculator/internal/middleware"
-	"github.com/dimitris-taskou/cost-calculator/internal/nordigen"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
 
-func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, anthropicKey, schedulerSecret, nordigenSecretID, nordigenSecretKey, nordigenRedirectURL, resendAPIKey, resendFromEmail, adminUIDs string) *gin.Engine {
+func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, anthropicKey, schedulerSecret string, bank *enablebanking.Client, bankRedirectURL string, resendAPIKey, resendFromEmail, adminUIDs string) *gin.Engine {
 	r := gin.Default()
 
 	r.Use(cors.New(cors.Config{
@@ -23,8 +23,6 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 		AllowMethods:    []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:    []string{"Origin", "Content-Type", "Authorization", "X-Scheduler-Secret"},
 	}))
-
-	nordigenSvc := nordigen.New(nordigenSecretID, nordigenSecretKey)
 
 	cardsH := handlers.NewCardsHandler(fs)
 	providersH := handlers.NewProvidersHandler(fs)
@@ -40,7 +38,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	}
 	notifyH := handlers.NewNotifyHandler(fs, app, schedulerSecret, emailClient)
 	settingsH := handlers.NewSettingsHandler(fs)
-	bankH := handlers.NewBankHandler(fs, nordigenSvc, nordigenRedirectURL)
+	bankH := handlers.NewBankHandler(fs, bank, pusher, bankRedirectURL)
 	membersH := handlers.NewMembersHandler(fs)
 	agentH := handlers.NewAgentHandler(fs, app)
 	adminH := handlers.NewAdminHandler(fs, authClient)
@@ -52,6 +50,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 	// release mode, so a local dev server never pushes to real users.
 	if gin.Mode() == gin.ReleaseMode && os.Getenv("DAILY_REMINDERS") != "off" {
 		notifyH.StartDailyReminders(context.Background())
+		bankH.StartDailySync(context.Background())
 	}
 
 	authMW := middleware.Auth(authClient)
@@ -133,6 +132,7 @@ func New(fs *firestore.Client, authClient *auth.Client, app *firebasesdk.App, an
 
 		protected.GET("/bank/institutions", bankH.ListInstitutions)
 		protected.POST("/bank/connect", bankH.Connect)
+		protected.POST("/bank/callback", bankH.Callback)
 		protected.GET("/bank/status", bankH.Status)
 		protected.POST("/bank/sync", bankH.Sync)
 		protected.DELETE("/bank/disconnect", bankH.Disconnect)

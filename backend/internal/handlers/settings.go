@@ -88,18 +88,19 @@ func (h *SettingsHandler) DeleteAccount(c *gin.Context) {
 	userID := c.MustGet("user_id").(string)
 	ctx := context.Background()
 
-	collections := []string{"bills", "userProviders", "userProviderTemplates", "expenses", "income", "fcmTokens", "members", "bankConnections", "settlements", "inboundAddresses", "inboxItems", "inboundUsage"}
+	collections := []string{"bills", "userProviders", "userProviderTemplates", "expenses", "income", "fcmTokens", "members", "bankConnections", "bankTransactions", "bankAuthStates", "settlements", "inboundAddresses", "inboxItems", "inboundUsage"}
 
 	for _, col := range collections {
 		docs, err := h.fs.Collection(col).Where("user_id", "==", userID).Documents(ctx).GetAll()
 		if err != nil {
 			continue
 		}
-		batch := h.fs.Batch()
-		for _, d := range docs {
-			batch.Delete(d.Ref)
-		}
-		if len(docs) > 0 {
+		// A batch holds at most 500 writes.
+		for start := 0; start < len(docs); start += 400 {
+			batch := h.fs.Batch()
+			for _, d := range docs[start:min(start+400, len(docs))] {
+				batch.Delete(d.Ref)
+			}
 			if _, err := batch.Commit(ctx); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "could not delete account data"})
 				return

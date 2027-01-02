@@ -1090,7 +1090,7 @@ async function confirmDeleteAccount() {
         </div>
         <div class="flex-1 min-w-0">
           <h3 class="text-sm font-semibold text-gray-200">{{ locale === 'el' ? 'Σύνδεση Τράπεζας' : 'Bank Connection' }}</h3>
-          <p class="text-xs text-gray-500 mt-0.5">{{ locale === 'el' ? 'Σύνδεσε τον τραπεζικό σου λογαριασμό για αυτόματο συγχρονισμό (Nordigen/GoCardless)' : 'Connect your bank for automatic transaction sync (Nordigen/GoCardless)' }}</p>
+          <p class="text-xs text-gray-500 mt-0.5">{{ locale === 'el' ? 'Οι πληρωμένοι λογαριασμοί σημειώνονται μόνοι τους και οι αγορές με κάρτα μπαίνουν στις Αγορές' : 'Paid bills are marked by themselves and card purchases go to Expenses' }}</p>
         </div>
         <RouterLink
           to="/bank"

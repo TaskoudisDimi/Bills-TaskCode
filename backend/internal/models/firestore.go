@@ -128,18 +128,27 @@ type Card struct {
 	UpdatedAt        time.Time `json:"updated_at" firestore:"updated_at"`
 }
 
-// BankConnection stores the Nordigen/GoCardless bank link for a user
+// BankConnection is a user's Enable Banking session, stored in
+// "bankConnections" under the user's ID (one bank per user).
 type BankConnection struct {
-	ID              string     `json:"id" firestore:"-"`
-	UserID          string     `json:"user_id" firestore:"user_id"`
-	RequisitionID   string     `json:"requisition_id" firestore:"requisition_id"`
-	InstitutionID   string     `json:"institution_id" firestore:"institution_id"`
-	InstitutionName string     `json:"institution_name" firestore:"institution_name"`
-	Status          string     `json:"status" firestore:"status"` // CR, LN, RJ, ER, SU, EX
-	AccountIDs      []string   `json:"account_ids" firestore:"account_ids"`
-	LastSyncedAt    *time.Time `json:"last_synced_at" firestore:"last_synced_at"`
-	CreatedAt       time.Time  `json:"created_at" firestore:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at" firestore:"updated_at"`
+	UserID       string        `json:"user_id" firestore:"user_id"`
+	SessionID    string        `json:"-" firestore:"session_id"`
+	BankName     string        `json:"bank_name" firestore:"bank_name"`
+	BankCountry  string        `json:"bank_country" firestore:"bank_country"`
+	Accounts     []BankAccount `json:"accounts" firestore:"accounts"`
+	ValidUntil   time.Time     `json:"valid_until" firestore:"valid_until"`
+	Status       string        `json:"status" firestore:"status"` // AUTHORIZED, EXPIRED, REVOKED, …
+	LastSyncedAt *time.Time    `json:"last_synced_at" firestore:"last_synced_at"`
+	ExpiryWarned bool          `json:"-" firestore:"expiry_warned"`
+	CreatedAt    time.Time     `json:"created_at" firestore:"created_at"`
+	UpdatedAt    time.Time     `json:"updated_at" firestore:"updated_at"`
+}
+
+// BankAccount is one account shared through a BankConnection.
+type BankAccount struct {
+	UID  string `json:"-" firestore:"uid"`
+	Name string `json:"name" firestore:"name"`
+	IBAN string `json:"iban" firestore:"iban"` // masked: GR•• ••1234
 }
 
 // Income is stored in the "income" collection
